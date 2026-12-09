@@ -108,7 +108,7 @@
         <button id="bAcc">Accuracy check: shoot 9 points</button>
         <button id="bDiag">Download diagnostic report (L)</button>
       </div>
-      <small id="calHelp">Aim the camera so the whole projected image is in frame. Fire the laser at the wall: the preview should circle the dot and the "laser" pill should light only while the laser is on. If it lights with no laser, lower sensitivity (slide left) or lower exposure. Then calibrate.</small>
+      <small id="calHelp">Aim the camera so the whole projected image is in frame. Fire the laser at the wall: the preview should circle the dot and the "laser" pill should light only while the laser is on. If it lights with no laser, lower sensitivity (slide left) or lower exposure. The "strongest signal" pill shows the biggest reading in the last second: watch it while you fire. If it jumps but stays under the number needed, slide sensitivity right. If it does not move at all, the camera is not seeing the dot. Then calibrate.</small>
     </div>
   </div>
 
@@ -469,24 +469,29 @@ function solveH(src,dst){ // 4 pts each [[x,y]..] -> 3x3 (9 array)
 function applyH(h,x,y){const w=h[6]*x+h[7]*y+h[8];return [(h[0]*x+h[1]*y+h[2])/w,(h[3]*x+h[4]*y+h[5])/w]}
 
 /* ---------- camera + laser detection ---------- */
-const PW=480,PH=270,NP=PW*PH,vid=$('v');
+const PW=960,PH=540,NP=PW*PH,vid=$('v');
 const pc=document.createElement('canvas');pc.width=PW;pc.height=PH;const pctx=pc.getContext('2d',{willReadFrequently:true});
-const bg=new Float32Array(NP),sc=new Float32Array(NP);
+const bg=new Float32Array(NP),sc=new Float32Array(NP),wb=new Float32Array(NP),ws=new Float32Array(NP);
 const D={init:false,on:false,off:99,onFrames:0,lastShot:0,last:null,track:null,running:false};
 function detect(img,t){ // returns {x,y} in 0..1 camera coords on a new shot, else null
-  const d=img.data,mode=S.laser,thr=S.thr;let max=-1e9,mi=-1;
-  for(let p=0,i=0;p<NP;p++,i+=4){const r=d[i],gg=d[i+1],b=d[i+2];const s=mode==='red'?r-(gg+b)*.5:mode==='green'?gg-(r+b)*.5:(r+gg+b)/3;sc[p]=s;if(D.init){const df=s-bg[p];if(df>max){max=df;mi=p}}}
-  if(!D.init){bg.set(sc);D.init=true;return null}
-  let found=max>thr,cx=0,cy=0;D.peak=max;D.cnt=0;
-  if(found){const mx=mi%PW,my=(mi/PW)|0,lim=thr*.6;let sw=0,cnt=0;
-    for(let y=Math.max(0,my-9);y<=Math.min(PH-1,my+9);y++)for(let x=Math.max(0,mx-9);x<=Math.min(PW-1,mx+9);x++){const df=sc[y*PW+x]-bg[y*PW+x];if(df>lim){sw+=df;cx+=df*x;cy+=df*y;cnt++}}
-    D.cnt=cnt;if(cnt<2)found=false;else{cx/=sw;cy/=sw}}
+  const d=img.data,mode=S.laser,thr=S.thr,col=mode!=='bright';let max=-1e9,mi=-1;
+  for(let p=0,i=0;p<NP;p++,i+=4){const r=d[i],gg=d[i+1],b=d[i+2];const s=mode==='red'?r-(gg+b)*.5:mode==='green'?gg-(r+b)*.5:(r+gg+b)/3;sc[p]=s;
+    // a laser dot often blows out to pure white in the camera; count newly-saturated pixels too
+    let w=0;if(col){const m=r<gg?(r<b?r:b):(gg<b?gg:b);if(m>215)w=(m-215)*3}ws[p]=w;
+    if(D.init){const df=s-bg[p]+w-wb[p];if(df>max){max=df;mi=p}}}
+  if(!D.init){bg.set(sc);wb.set(ws);D.init=true;return null}
+  let found=max>thr,cx=0,cy=0;D.peak=max;D.cnt=0;if(max>(D.pk||0))D.pk=max;
+  if(found){const mx=mi%PW,my=(mi/PW)|0,lim=thr*.6,R=14;let sw=0,cnt=0,halo=0;
+    for(let y=Math.max(0,my-R);y<=Math.min(PH-1,my+R);y++)for(let x=Math.max(0,mx-R);x<=Math.min(PW-1,mx+R);x++){const q=y*PW+x,dc=sc[q]-bg[q],df=dc+ws[q]-wb[q];if(dc>thr*.3)halo++;if(df>lim){sw+=df;cx+=df*x;cy+=df*y;cnt++}}
+    D.cnt=cnt;D.halo=halo;
+    // a white-only blob with no coloured fringe is the picture changing, not a laser
+    if(col&&halo<2){found=false;D.rej=(D.rej||0)+1}else{cx/=sw;cy/=sw}}
   let ev=null;
   if(found){D.onFrames++;D.last={x:(cx+.5)/PW,y:(cy+.5)/PH,t};
     if(!D.on&&D.off>=2&&t-D.lastShot>110){ev={x:D.last.x,y:D.last.y};D.lastShot=t}
-    if(D.onFrames>60){bg.set(sc);D.onFrames=0;log('stuck',{x:r3(D.last.x),y:r3(D.last.y),peak:Math.round(max)})} // stuck: scene changed, re-learn background
+    if(D.onFrames>60){bg.set(sc);wb.set(ws);D.onFrames=0;log('stuck',{x:r3(D.last.x),y:r3(D.last.y),peak:Math.round(max)})}
     D.off=0}
-  else{D.off++;D.onFrames=0;if(max>D.noise)D.noise=max;for(let p=0;p<NP;p++)bg[p]+=(sc[p]-bg[p])*.12}
+  else{D.off++;D.onFrames=0;if(max>D.noise)D.noise=max;for(let p=0;p<NP;p++){bg[p]+=(sc[p]-bg[p])*.12;wb[p]+=(ws[p]-wb[p])*.12}}
   D.on=found;return ev}
 function onRawShot(ev,t){
   if(G.mode==='calib'){calibShot(ev);return}
@@ -494,8 +499,8 @@ function onRawShot(ev,t){
 function frame(){
   if(!D.running)return;
   if(vid.readyState>=2){pctx.drawImage(vid,0,0,PW,PH);const t=now();const ev=detect(pctx.getImageData(0,0,PW,PH),t);D.fc=(D.fc||0)+1;
-    if(ev){log('raw',{x:r3(ev.x),y:r3(ev.y),peak:Math.round(D.peak),px:D.cnt,thr:S.thr,mode:G.mode,phase:G.phase});try{SNAP.push({t:Math.round(t),x:r3(ev.x),y:r3(ev.y),img:pc.toDataURL('image/jpeg',.6)});if(SNAP.length>40)SNAP.shift()}catch(e){}onRawShot(ev,t)}
-    if(t-(D.st||0)>=1000){D.fps=D.fc;D.sig=Math.round(D.noise||0);if(!menuOpen()||D.sig>S.thr*.5)log('stat',{fps:D.fc,noise:D.sig,thr:S.thr});D.fc=0;D.noise=0;D.st=t}if(menuOpen())drawPreview()}
+    if(ev){log('raw',{x:r3(ev.x),y:r3(ev.y),peak:Math.round(D.peak),px:D.cnt,halo:D.halo,thr:S.thr,mode:G.mode,phase:G.phase});try{SNAP.push({t:Math.round(t),x:r3(ev.x),y:r3(ev.y),img:pc.toDataURL('image/jpeg',.6)});if(SNAP.length>40)SNAP.shift()}catch(e){}onRawShot(ev,t)}
+    if(t-(D.st||0)>=1000){D.fps=D.fc;D.sig=Math.round(D.noise||0);D.pks=Math.round(D.pk||0);if(!menuOpen()||D.pks>S.thr*.5)log('stat',{fps:D.fc,noise:D.sig,peak:D.pks,rej:D.rej||0,thr:S.thr});D.fc=0;D.noise=0;D.pk=0;D.rej=0;D.st=t}if(menuOpen())drawPreview()}
   if(vid.requestVideoFrameCallback)vid.requestVideoFrameCallback(frame);else requestAnimationFrame(frame)}
 async function startCam(){
   try{
@@ -513,10 +518,10 @@ async function startCam(){
   }catch(e){$('pCam').textContent='camera error: '+e.message;$('pCam').className='pill warn'}}
 const pv=$('pv'),pg=pv.getContext('2d');let clickPts=null;
 function drawPreview(){
-  pg.drawImage(pc,0,0);
-  if(D.last&&now()-D.last.t<600){pg.strokeStyle='#4dff7a';pg.lineWidth=2;pg.beginPath();pg.arc(D.last.x*PW,D.last.y*PH,12,0,7);pg.stroke()}
-  if(clickPts){pg.fillStyle='#ffe08a';clickPts.forEach((p,i)=>{pg.beginPath();pg.arc(p[0]*PW,p[1]*PH,5,0,7);pg.fill();pg.fillText(['TL','TR','BR','BL'][i],p[0]*PW+8,p[1]*PH-6)})}
-  $('pSig').textContent=`background noise ${D.sig||0} vs trigger level ${S.thr} · ${D.fps||0} fps`;$('pSig').className='pill'+((D.sig||0)>S.thr*.6?' warn':'');
+  pg.drawImage(pc,0,0,pv.width,pv.height);const PVW=pv.width,PVH=pv.height;
+  if(D.last&&now()-D.last.t<600){pg.strokeStyle='#4dff7a';pg.lineWidth=2;pg.beginPath();pg.arc(D.last.x*PVW,D.last.y*PVH,12,0,7);pg.stroke()}
+  if(clickPts){pg.fillStyle='#ffe08a';clickPts.forEach((p,i)=>{pg.beginPath();pg.arc(p[0]*PVW,p[1]*PVH,5,0,7);pg.fill();pg.fillText(['TL','TR','BR','BL'][i],p[0]*PVW+8,p[1]*PVH-6)})}
+  $('pSig').textContent=`strongest signal ${D.pks||0} · needs ${S.thr} to count · ${D.fps||0} fps`;$('pSig').className='pill'+((D.pks||0)>S.thr?' on':'');
   $('pLaser').className='pill'+(D.on?' on':'');$('pLaser').textContent=D.on?'laser seen':'no laser';
 }
 function calPill(){$('pCal').textContent=S.H?'calibrated':'not calibrated';$('pCal').className='pill'+(S.H?' on':' warn')}
