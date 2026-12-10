@@ -129,7 +129,7 @@
 <script>
 'use strict';
 /* ---------- settings ---------- */
-const VER='2026-12-10i';
+const VER='2026-12-10j';
 const LS='dryfire-range-v1';
 const S=Object.assign({laser:'red',thr:60,dim:85,ready:3,par:'1.5',sound:true,H:null,camId:'',layouts:{},mcPistol:true,scrIn:0,distFt:0,dark:true,clicks:true},
   (()=>{try{return JSON.parse(localStorage.getItem(LS))||{}}catch(e){return {}}})());
@@ -331,7 +331,7 @@ function rogersBegin(){const r=G.rg;if(r.si>=RSTAGES.length){startRogers();retur
 function rogersShot(px,py,n){
   if(G.phase==='idle'||G.phase==='done'){if(n-G.doneAt>2500)rogersBegin();return}
   if(G.phase!=='run')return;const r=G.rg,t=r.plates.find(c=>c.up&&!c.hit&&inTarget(c,px,py));
-  if(!t){puff(px,py);return}
+  if(!t){const c=r.plates.find(c=>inTarget(c,px,py));log('rgmiss',c?{plate:r.plates.indexOf(c),up:!!c.up,hit:!!c.hit,since:Math.round(n-(c.hitT||c.downAt||0))}:{plate:-1});puff(px,py);return}
   const rr=t.r*H;t.hits=[[(px-t.x*W)/rr,(py-t.y*H)/rr,Math.random()*6]];t.hit=true;t.hitT=n;r.hits++;ding(.7+t.r*9);t.ev.t1=Math.min(t.ev.t1,n-G.t0+130)}
 function rogersUpdate(n){const r=G.rg,el=n-G.t0;let open=0;
   r.ev.forEach(e=>{const t=r.plates[e.i];
@@ -541,10 +541,14 @@ function detect(img,t){ // returns {x,y} in 0..1 camera coords on a new shot, el
     if(col&&halo<2){found=false;D.rej=(D.rej||0)+1}else{cx/=sw;cy/=sw}}
   let ev=null;
   if(found){D.onFrames++;D.last={x:(cx+.5)/PW,y:(cy+.5)/PH,t};
-    if(!D.on&&D.off>=2&&t-D.lastShot>110){ev={x:D.last.x,y:D.last.y};D.lastShot=t}
+    if(!D.on&&D.off>=2&&t-D.lastShot>110){
+      // a held trigger keeps the laser on: a dot reappearing right next to where it was last seen, within 0.25 s, is the same press
+      if(D.sp&&t-D.sp.t<250&&Math.hypot(D.last.x-D.sp.x,(D.last.y-D.sp.y)*.5625)<.05)log('retrig',{dt:Math.round(t-D.sp.t)});
+      else{ev={x:D.last.x,y:D.last.y};D.lastShot=t}}
+    D.sp={x:D.last.x,y:D.last.y,t};
     if(D.onFrames>60){bg.set(sc);wb.set(ws);D.onFrames=0;log('stuck',{x:r3(D.last.x),y:r3(D.last.y),peak:Math.round(max)})}
     D.off=0}
-  else{D.off++;D.onFrames=0;if(max>D.noise)D.noise=max;for(let p=0;p<NP;p++){bg[p]+=(sc[p]-bg[p])*.12;wb[p]+=(ws[p]-wb[p])*.12}}
+  else{if(max<thr*.6||!D.sp)D.off++;D.onFrames=0;if(max>D.noise)D.noise=max;for(let p=0;p<NP;p++){bg[p]+=(sc[p]-bg[p])*.12;wb[p]+=(ws[p]-wb[p])*.12}}
   D.on=found;return ev}
 function onRawShot(ev,t){
   if(G.mode==='calib'){calibShot(ev);return}
