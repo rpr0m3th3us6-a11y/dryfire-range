@@ -64,6 +64,7 @@
     <label>Scene brightness <input type="range" id="sDim" min="30" max="100"></label>
     <label><input type="checkbox" id="sSound"> Sound</label>
     <label><input type="checkbox" id="sMcP"> Man Card: pistol stages only</label>
+    <label><input type="checkbox" id="sDark"> Dark targets (recommended; a laser dot washes out on white)</label>
   </div>
   <div class="row">
     <label>True-size targets: screen diagonal <input type="number" id="sScr" min="0" max="400" step="1" style="width:70px"> in</label>
@@ -101,14 +102,15 @@
         <label>Camera exposure <input type="range" id="sExp"></label>
       </div>
       <div class="row">
-        <button id="bCalShoot">Calibrate: shoot 4 crosshairs</button>
-        <button id="bCalClick">Calibrate: click 4 screen corners</button>
+        <button id="bCalAuto"><b>Auto-calibrate</b> (screen flashes for 2 seconds)</button>
+        <button id="bCalShoot">Manual: shoot 4 crosshairs</button>
+        <button id="bCalClick">Manual: click 4 screen corners</button>
       </div>
       <div class="row">
         <button id="bAcc">Accuracy check: shoot 9 points</button>
         <button id="bDiag">Download diagnostic report (L)</button>
       </div>
-      <small id="calHelp">Aim the camera so the whole projected image is in frame. Fire the laser at the wall: the preview should circle the dot and the "laser" pill should light only while the laser is on. If it lights with no laser, lower sensitivity (slide left) or lower exposure. The "strongest signal" pill shows the biggest reading in the last second: watch it while you fire. If it jumps but stays under the number needed, slide sensitivity right. If it does not move at all, the camera is not seeing the dot. Then calibrate.</small>
+      <small id="calHelp">Aim the camera so the whole projected image is in frame. Fire the laser at the wall: the preview should circle the dot and the "laser" pill should light only while the laser is on. If it lights with no laser, lower sensitivity (slide left) or lower exposure. The "strongest signal" pill shows the biggest reading in the last second: watch it while you fire. If it jumps but stays under the number needed, slide sensitivity right. If it does not move at all, the camera is not seeing the dot. Then press Auto-calibrate: the screen goes black, then white, and the app finds its own picture in the camera view. Once calibrated, everything outside the screen is ignored.</small>
     </div>
   </div>
 
@@ -122,7 +124,7 @@
 'use strict';
 /* ---------- settings ---------- */
 const LS='dryfire-range-v1';
-const S=Object.assign({laser:'red',thr:60,dim:85,ready:3,par:'1.5',sound:true,H:null,camId:'',layouts:{},mcPistol:true,scrIn:0,distFt:0},
+const S=Object.assign({laser:'red',thr:60,dim:85,ready:3,par:'1.5',sound:true,H:null,camId:'',layouts:{},mcPistol:true,scrIn:0,distFt:0,dark:true},
   (()=>{try{return JSON.parse(localStorage.getItem(LS))||{}}catch(e){return {}}})());
 const save=()=>{try{localStorage.setItem(LS,JSON.stringify(S))}catch(e){}};
 const $=id=>document.getElementById(id);
@@ -211,16 +213,17 @@ function drawPlate(t,now,opt={}){
   shapePath(g,t,r);
   const fg=g.createRadialGradient(-r*.35,-r*.45,r*.1,0,0,r*1.35);
   if(opt.kind==='shoot'){fg.addColorStop(0,'#7397c2');fg.addColorStop(.6,'#456f9f');fg.addColorStop(1,'#2d4f77')}
+  else if(S.dark){fg.addColorStop(0,'#4a4d52');fg.addColorStop(.6,'#2c2e32');fg.addColorStop(1,'#1b1c1f')}
   else{fg.addColorStop(0,'#dcdcd6');fg.addColorStop(.6,'#b4b5b0');fg.addColorStop(1,'#8a8b87')}
-  g.fillStyle=fg;g.fill();g.lineWidth=Math.max(1,r*.035);g.strokeStyle='rgba(40,42,44,.75)';g.stroke();
+  g.fillStyle=fg;g.fill();g.lineWidth=Math.max(1,r*(S.dark?.07:.035));g.strokeStyle=S.dark?'rgba(205,208,205,.95)':'rgba(40,42,44,.75)';g.stroke();
   g.save();shapePath(g,t,r);g.clip();
   if(!t._sp){const rn=mulberry32((t.x*9973+t.y*7919)*1000|0);t._sp=[];for(let i=0;i<26;i++)t._sp.push([rn()*2-1,rn()*2.2-1.1,rn()*.07+.015,rn()])}
   t._sp.forEach(p=>{g.fillStyle=p[3]<.5?'rgba(90,70,50,.13)':'rgba(255,255,255,.1)';g.beginPath();g.arc(p[0]*r,p[1]*r,p[2]*r,0,7);g.fill()});
-  if(opt.kind==='noshoot'){g.strokeStyle='#141414';g.lineWidth=r*.2;g.lineCap='butt';g.beginPath();g.moveTo(-r*.55,-r*.55);g.lineTo(r*.55,r*.55);g.moveTo(r*.55,-r*.55);g.lineTo(-r*.55,r*.55);g.stroke()}
+  if(opt.kind==='noshoot'){g.strokeStyle=S.dark?'#d0d2cf':'#141414';g.lineWidth=r*.2;g.lineCap='butt';g.beginPath();g.moveTo(-r*.55,-r*.55);g.lineTo(r*.55,r*.55);g.moveTo(r*.55,-r*.55);g.lineTo(-r*.55,r*.55);g.stroke()}
   (t.hits||[]).forEach(h=>{const hx=h[0]*r,hy=h[1]*r,k=Math.max(2.5,r*.075);
     g.fillStyle='rgba(235,235,230,.55)';g.beginPath();g.arc(hx,hy,k*1.7,0,7);g.fill();
     g.strokeStyle='rgba(70,72,74,.8)';g.lineWidth=Math.max(1,k*.3);for(let i=0;i<9;i++){const a=h[2]+i*.7,l=k*(1.6+((i*37)%5)*.35);g.beginPath();g.moveTo(hx+Math.cos(a)*k*.8,hy+Math.sin(a)*k*.8);g.lineTo(hx+Math.cos(a)*l,hy+Math.sin(a)*l);g.stroke()}
-    g.fillStyle='#4b4d50';g.beginPath();g.arc(hx,hy,k,0,7);g.fill()});
+    g.fillStyle=S.dark?'#b9bbb8':'#4b4d50';g.beginPath();g.arc(hx,hy,k,0,7);g.fill()});
   g.restore();
   if(t.shape!=='rect'&&!opt.kind){g.fillStyle='#3a3c3e';g.beginPath();g.arc(0,-r*.78,r*.06,0,7);g.fill()}
   g.restore();
@@ -365,8 +368,8 @@ function drawMC(n){const m=G.mc,u=H*.026,k=MCI(),x=W/2,y=H*.45,by=H*.64;
   g.save();g.translate(x,y);g.rotate(m.hitT?Math.sin((n-m.hitT)/1000*38)*.05*Math.exp(-(n-m.hitT)/200):0);
   const P=[[-3,-12],[3,-12],[6,-9],[6,9],[3,12],[-3,12],[-6,9],[-6,-9]];
   const pth=o=>{g.beginPath();P.forEach((q,i)=>g[i?'lineTo':'moveTo'](q[0]*k+o,q[1]*k+o));g.closePath()};
-  pth(k*.5);g.fillStyle='#2f3133';g.fill();pth(0);const fg=g.createLinearGradient(-6*k,-12*k,6*k,12*k);fg.addColorStop(0,'#dcdcd6');fg.addColorStop(1,'#96978f');g.fillStyle=fg;g.fill();g.strokeStyle='rgba(40,42,44,.75)';g.lineWidth=Math.max(1,k*.3);g.stroke();
-  m.hit.forEach(h=>{g.fillStyle='#4b4d50';g.beginPath();g.arc(h[0]*k,h[1]*k,Math.max(2.5,k*.7),0,7);g.fill()});
+  pth(k*.5);g.fillStyle='#2f3133';g.fill();pth(0);const fg=g.createLinearGradient(-6*k,-12*k,6*k,12*k);fg.addColorStop(0,S.dark?'#4a4d52':'#dcdcd6');fg.addColorStop(1,S.dark?'#1b1c1f':'#96978f');g.fillStyle=fg;g.fill();g.strokeStyle=S.dark?'rgba(205,208,205,.95)':'rgba(40,42,44,.75)';g.lineWidth=Math.max(1,k*(S.dark?.45:.3));g.stroke();
+  m.hit.forEach(h=>{g.fillStyle=S.dark?'#b9bbb8':'#4b4d50';g.beginPath();g.arc(h[0]*k,h[1]*k,Math.max(2.5,k*.7),0,7);g.fill()});
   g.restore();
   g.font=`600 ${u*.6}px sans-serif`;g.textAlign='center';g.fillStyle='rgba(20,20,20,.6)';g.fillText('25 yd',x,by+u*1.3);
   txt(`MAN CARD · ${m.long?'LONG':'SHORT'} CARD`,u*1.2,u*2.2,u*.9,'left','#cfd5d8');
@@ -394,6 +397,7 @@ function draw(){
   g.setTransform(1,0,0,1,0,0);
   if(G.mode==='calib'){drawCalib(n)}
   else if(G.mode==='acc'){drawAcc()}
+  else if(G.mode==='flash'){g.fillStyle=G.flash?'#fff':'#000';g.fillRect(0,0,W,H)}
   else if(G.mode==='corners'){g.fillStyle='#bbb';g.fillRect(0,0,W,H);g.strokeStyle='#fff';g.lineWidth=H*.03;g.strokeRect(0,0,W,H)}
   else{
     drawBackdrop();
@@ -425,16 +429,16 @@ function drawSteel(n){
   else if(G.phase==='done')banner(`${fmt(G.result.total)} s`,G.result.pen?`raw ${fmt(G.result.raw)} + ${G.result.pen/1000} s penalty for plates left · shoot or SPACE for next string`:'shoot anywhere or SPACE for next string','#bfe3c4');
 }
 function drawBull(n){
-  const ppi=bullPPI(),cx=W/2,cy=H/2,u=H*.026,b=G.bull;
+  const ppi=bullPPI(),cx=W/2,cy=H/2,u=H*.026,b=G.bull,dk=S.dark,paper=dk?'#2a2c30':'#cfc9b6',ink=dk?'#a9aba6':'#161616',inner=dk?'#a9aba6':'#cfc9b6';
   // carrier + backer
   g.fillStyle='#3b3d3f';g.fillRect(cx-ppi*.5,0,ppi,cy);
   g.fillStyle='rgba(0,0,0,.3)';g.fillRect(cx-ppi*11.2,cy-ppi*11.2,ppi*23,ppi*23);
-  g.fillStyle='#a58a62';g.fillRect(cx-ppi*11.5,cy-ppi*11.5,ppi*23,ppi*23);
-  g.fillStyle='#cfc9b6';g.fillRect(cx-ppi*10.5,cy-ppi*10.5,ppi*21,ppi*21);
-  g.fillStyle='#161616';g.beginPath();g.arc(cx,cy,ppi*2.77,0,7);g.fill();
-  RINGS.forEach(([r,v])=>{g.strokeStyle=r<=2.77?'#cfc9b6':'#161616';g.lineWidth=Math.max(1,ppi*.035);g.beginPath();g.arc(cx,cy,ppi*r,0,7);g.stroke();
-    if(v!=='X'){g.font=`600 ${ppi*.5}px sans-serif`;g.textAlign='center';g.fillStyle=r<=2.77?'#cfc9b6':'#161616';g.fillText(v,cx+ppi*(r-.42),cy+ppi*.17)}});
-  b.shots.forEach((s,i)=>{const x=cx+s.dx*ppi,y=cy+s.dy*ppi,k=ppi*.18;g.fillStyle='#e9e4d3';g.beginPath();g.arc(x,y,k*1.5,0,7);g.fill();g.fillStyle='#050505';g.beginPath();g.arc(x,y,k,0,7);g.fill();
+  g.fillStyle=dk?'#4a4034':'#a58a62';g.fillRect(cx-ppi*11.5,cy-ppi*11.5,ppi*23,ppi*23);
+  g.fillStyle=paper;g.fillRect(cx-ppi*10.5,cy-ppi*10.5,ppi*21,ppi*21);
+  g.fillStyle=dk?'#000':'#161616';g.beginPath();g.arc(cx,cy,ppi*2.77,0,7);g.fill();
+  RINGS.forEach(([r,v])=>{g.strokeStyle=r<=2.77?inner:ink;g.lineWidth=Math.max(1,ppi*(dk&&r===2.77?.09:.035));g.beginPath();g.arc(cx,cy,ppi*r,0,7);g.stroke();
+    if(v!=='X'){g.font=`600 ${ppi*.5}px sans-serif`;g.textAlign='center';g.fillStyle=r<=2.77?inner:ink;g.fillText(v,cx+ppi*(r-.42),cy+ppi*.17)}});
+  b.shots.forEach((s,i)=>{const x=cx+s.dx*ppi,y=cy+s.dy*ppi,k=ppi*.18;g.fillStyle=dk?'#6f7173':'#e9e4d3';g.beginPath();g.arc(x,y,k*1.5,0,7);g.fill();g.fillStyle=dk?'#d7d9d5':'#050505';g.beginPath();g.arc(x,y,k,0,7);g.fill();
     if(i===b.shots.length-1){g.strokeStyle='#5fa8e6';g.lineWidth=Math.max(2,ppi*.06);g.beginPath();g.arc(x,y,k*2.6,0,7);g.stroke()}});
   const s=bullStats(b.shots);
   txt('BULLSEYE · 10 SHOTS',u*1.2,u*2.2,u*.9,'left','#cfd5d8');
@@ -468,18 +472,50 @@ function solveH(src,dst){ // 4 pts each [[x,y]..] -> 3x3 (9 array)
   const h=A.map((r,i)=>r[8]/r[i]);h.push(1);return h}
 function applyH(h,x,y){const w=h[6]*x+h[7]*y+h[8];return [(h[0]*x+h[1]*y+h[2])/w,(h[3]*x+h[4]*y+h[5])/w]}
 
+function invQuad(h){ // camera-space corners of the screen, from screen->? we only have cam->screen, so invert numerically
+  const a=h,det=a[0]*(a[4]*a[8]-a[5]*a[7])-a[1]*(a[3]*a[8]-a[5]*a[6])+a[2]*(a[3]*a[7]-a[4]*a[6]);if(Math.abs(det)<1e-12)return null;
+  const m=[(a[4]*a[8]-a[5]*a[7]),(a[2]*a[7]-a[1]*a[8]),(a[1]*a[5]-a[2]*a[4]),(a[5]*a[6]-a[3]*a[8]),(a[0]*a[8]-a[2]*a[6]),(a[2]*a[3]-a[0]*a[5]),(a[3]*a[7]-a[4]*a[6]),(a[1]*a[6]-a[0]*a[7]),(a[0]*a[4]-a[1]*a[3])];
+  return [[0,0],[1,0],[1,1],[0,1]].map(p=>applyH(m,p[0],p[1]))}
+function buildMaskSafe(){if(S.H){const q=invQuad(S.H);if(!q||!quadOK(q)||q.some(c=>c[0]<-.2||c[0]>1.2||c[1]<-.2||c[1]>1.2)){S.H=null;save();log('dropcal',{})}}buildMask()}
+function quadOK(q){ // convex, sensible size, corners in TL,TR,BR,BL order
+  let area=0,sign=0;for(let i=0;i<4;i++){const a=q[i],b=q[(i+1)%4],c=q[(i+2)%4];const cr=(b[0]-a[0])*(c[1]-b[1])-(b[1]-a[1])*(c[0]-b[0]);if(cr===0)return false;if(sign&&Math.sign(cr)!==sign)return false;sign=Math.sign(cr);area+=a[0]*b[1]-b[0]*a[1]}
+  return sign>0&&Math.abs(area)/2>.01}
+function setH(h){S.H=h;save();buildMask();D.init=false;calPill()}
+function buildMask(){if(!S.H){D.mask=null;return}const m=new Uint8Array(PW*PH),h=S.H;for(let y=0;y<PH;y++)for(let x=0;x<PW;x++){const fx=(x+.5)/PW,fy=(y+.5)/PH,w=h[6]*fx+h[7]*fy+h[8],u=(h[0]*fx+h[1]*fy+h[2])/w,v=(h[3]*fx+h[4]*fy+h[5])/w;if(u>-.02&&u<1.02&&v>-.02&&v<1.02)m[y*PW+x]=1}D.mask=m}
+/* find the app's own picture in the camera view from a black frame and a white frame */
+function findQuad(a,b){const n=PW*PH,d=new Float32Array(n),samp=[];for(let i=0;i<n;i++){d[i]=b[i]-a[i];if(i%97===0)samp.push(d[i])}
+  samp.sort((x,y)=>x-y);const p99=samp[Math.floor(samp.length*.99)];if(p99<20)return {err:'the camera saw almost no change when the screen flashed'};
+  const lim=p99*.5,lab=new Int32Array(n),st=new Int32Array(n);let best=0,bestN=0,L=0;
+  for(let i=0;i<n;i++){if(d[i]<=lim||lab[i])continue;L++;let sp=0,cnt=0;st[sp++]=i;lab[i]=L;
+    while(sp){const q=st[--sp];cnt++;const x=q%PW;
+      if(x>0&&!lab[q-1]&&d[q-1]>lim){lab[q-1]=L;st[sp++]=q-1}if(x<PW-1&&!lab[q+1]&&d[q+1]>lim){lab[q+1]=L;st[sp++]=q+1}
+      if(q>=PW&&!lab[q-PW]&&d[q-PW]>lim){lab[q-PW]=L;st[sp++]=q-PW}if(q<n-PW&&!lab[q+PW]&&d[q+PW]>lim){lab[q+PW]=L;st[sp++]=q+PW}}
+    if(cnt>bestN){bestN=cnt;best=L}}
+  if(bestN<n*.02)return {err:'the screen is too small in the camera view; move the camera closer'};
+  let tl=[1e9],tr=[-1e9],br=[-1e9],bl=[1e9],edge=false;
+  for(let i=0;i<n;i++){if(lab[i]!==best)continue;const x=i%PW,y=(i/PW)|0;if(x<2||y<2||x>PW-3||y>PH-3)edge=true;if(x+y<tl[0])tl=[x+y,x,y];if(x+y>br[0])br=[x+y,x,y];if(x-y>tr[0])tr=[x-y,x,y];if(x-y<bl[0])bl=[x-y,x,y]}
+  if(edge)return {err:'part of the screen is outside the camera view; move the camera back or re-aim it'};
+  const q=[tl,tr,br,bl].map(c=>[(c[1]+.5)/PW,(c[2]+.5)/PH]);return quadOK(q)?{q,frac:bestN/n}:{err:'could not find four clean corners'}}
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+function grabLuma(){const d=pctx.getImageData(0,0,PW,PH).data,o=new Float32Array(PW*PH);for(let p=0,i=0;p<o.length;p++,i+=4)o[p]=(d[i]+d[i+1]+d[i+2])/3;return o}
+async function autoCal(){if(!D.running){toast('Start the camera first');return}const prev=G.mode==='flash'?'steel':G.mode;showMenu(false);$('bMenu').style.display='none';
+  G.mode='flash';G.flash=0;await sleep(1100);const a=grabLuma();G.flash=1;await sleep(1100);const b=grabLuma();G.mode=prev;
+  const r=findQuad(a,b);log('autocal',{ok:!!r.q,err:r.err,q:r.q&&r.q.map(c=>c.map(r3)),frac:r.frac&&r3(r.frac)});
+  if(r.q){setH(solveH(r.q,[[0,0],[1,0],[1,1],[0,1]]));toast(`Calibrated: the screen fills ${Math.round(r.frac*100)}% of the camera view.`+(r.frac<.2?' Move the camera closer for better accuracy.':''),5000)}
+  else toast('Auto-calibrate failed: '+r.err,6000);showMenu(true)}
 /* ---------- camera + laser detection ---------- */
 const PW=960,PH=540,NP=PW*PH,vid=$('v');
 const pc=document.createElement('canvas');pc.width=PW;pc.height=PH;const pctx=pc.getContext('2d',{willReadFrequently:true});
 const bg=new Float32Array(NP),sc=new Float32Array(NP),wb=new Float32Array(NP),ws=new Float32Array(NP);
-const D={init:false,on:false,off:99,onFrames:0,lastShot:0,last:null,track:null,running:false};
+const D={init:false,on:false,off:99,onFrames:0,lastShot:0,last:null,track:null,running:false,mask:null};
 function detect(img,t){ // returns {x,y} in 0..1 camera coords on a new shot, else null
-  const d=img.data,mode=S.laser,thr=S.thr,col=mode!=='bright';let max=-1e9,mi=-1;
+  const d=img.data,mode=S.laser,thr=S.thr,col=mode!=='bright',mk=D.mask&&G.mode!=='calib'&&G.mode!=='corners'&&G.mode!=='flash'?D.mask:null;let max=-1e9,mi=-1;
   for(let p=0,i=0;p<NP;p++,i+=4){const r=d[i],gg=d[i+1],b=d[i+2];const s=mode==='red'?r-(gg+b)*.5:mode==='green'?gg-(r+b)*.5:(r+gg+b)/3;sc[p]=s;
     // a laser dot often blows out to pure white in the camera; count newly-saturated pixels too
     let w=0;if(col){const m=r<gg?(r<b?r:b):(gg<b?gg:b);if(m>215)w=(m-215)*3}ws[p]=w;
-    if(D.init){const df=s-bg[p]+w-wb[p];if(df>max){max=df;mi=p}}}
+    if(D.init&&(!mk||mk[p])){const df=s-bg[p]+w-wb[p];if(df>max){max=df;mi=p}}}
   if(!D.init){bg.set(sc);wb.set(ws);D.init=true;return null}
+  if(mi<0){D.on=false;D.off++;return null}
   let found=max>thr,cx=0,cy=0;D.peak=max;D.cnt=0;if(max>(D.pk||0))D.pk=max;
   if(found){const mx=mi%PW,my=(mi/PW)|0,lim=thr*.6,R=14;let sw=0,cnt=0,halo=0;
     for(let y=Math.max(0,my-R);y<=Math.min(PH-1,my+R);y++)for(let x=Math.max(0,mx-R);x<=Math.min(PW-1,mx+R);x++){const q=y*PW+x,dc=sc[q]-bg[q],df=dc+ws[q]-wb[q];if(dc>thr*.3)halo++;if(df>lim){sw+=df;cx+=df*x;cy+=df*y;cnt++}}
@@ -529,14 +565,14 @@ function calPill(){$('pCal').textContent=S.H?'calibrated':'not calibrated';$('pC
 const CP=[[.12,.14],[.88,.14],[.88,.86],[.12,.86]];let cal=null;
 function startCalib(){if(!D.running){toast('Start the camera first');return}cal={i:0,pts:[],prev:G.mode};G.mode='calib';showMenu(false)}
 function calibShot(ev){cal.pts.push([ev.x,ev.y]);beep(1500,.08,.15);cal.i++;
-  if(cal.i>=4){const h=solveH(cal.pts,CP);G.mode=cal.prev;cal=null;log('calib',{pts:cal?null:0,ok:!!h});if(h){S.H=h;save();toast('Calibrated. Shots now map to the screen.')}else toast('Calibration failed: points were not distinct. Try again.');calPill();showMenu(true)}}
+  if(cal.i>=4){const h=quadOK(cal.pts)?solveH(cal.pts,CP):null;G.mode=cal.prev;cal=null;log('calib',{pts:cal?null:0,ok:!!h});if(h){setH(h);toast('Calibrated. Shots now map to the screen.')}else toast('Calibration failed: the four points did not form a proper rectangle (stray detections?). Use Auto-calibrate instead.',6000);calPill();showMenu(true)}}
 function drawCalib(n){g.fillStyle='#000';g.fillRect(0,0,W,H);const p=CP[cal.i],x=p[0]*W,y=p[1]*H,k=H*.05;
   g.strokeStyle='#9aa3a8';g.lineWidth=Math.max(2,H*.004);g.beginPath();g.arc(x,y,k*.6,0,7);g.moveTo(x-k,y);g.lineTo(x+k,y);g.moveTo(x,y-k);g.lineTo(x,y+k);g.stroke();
   txt(`Shoot the centre of the crosshair  (${cal.i+1} / 4)`,W/2,H/2,H*.035,'center','#cfd5d8',600,false);txt('Esc to cancel',W/2,H/2+H*.06,H*.024,'center','#8b9499',500,false)}
 /* calibration by clicking corners in preview */
 function startCorners(){if(!D.running){toast('Start the camera first');return}clickPts=[];G._prev=G.mode;G.mode='corners';$('calHelp').textContent='The projector is now showing a plain bright frame. In the preview, click the four corners of the projected image in order: top-left, top-right, bottom-right, bottom-left.'}
 pv.addEventListener('click',e=>{if(!clickPts)return;const r=pv.getBoundingClientRect();clickPts.push([(e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height]);
-  if(clickPts.length===4){const h=solveH(clickPts,[[0,0],[1,0],[1,1],[0,1]]);G.mode=G._prev;if(h){S.H=h;save();toast('Calibrated from corners.')}else toast('Calibration failed. Try again.');clickPts=null;calPill();$('calHelp').textContent='Calibrated. Test it: start a drill and shoot a plate. If hits land off, recalibrate with the crosshair method.'}});
+  if(clickPts.length===4){const h=quadOK(clickPts)?solveH(clickPts,[[0,0],[1,0],[1,1],[0,1]]):null;G.mode=G._prev;if(h){setH(h);toast('Calibrated from corners.')}else toast('Calibration failed: click top-left, top-right, bottom-right, bottom-left in that order.',6000);clickPts=null;calPill();$('calHelp').textContent='Calibrated. Test it: start a drill and shoot a plate. If hits land off, recalibrate with the crosshair method.'}});
 /* accuracy check */
 const AP=[.15,.5,.85].flatMap(y=>[.15,.5,.85].map(x=>[x,y]));let acc=null;
 function startAcc(){if(!S.H&&D.running){toast('Calibrate first');return}acc={i:0,res:[]};G.mode='acc';G.phase='idle';showMenu(false)}
@@ -585,13 +621,13 @@ addEventListener('keydown',e=>{
   if(k===' '){e.preventDefault();if(G.mode==='steel'&&(G.phase==='idle'||G.phase==='done'))arm();else if(G.mode==='react'&&(G.phase==='idle'||G.phase==='done'))reactBegin();else if(G.mode==='rogers'&&(G.phase==='idle'||G.phase==='done'))rogersBegin();else if(G.mode==='mancard'&&(G.phase==='idle'||G.phase==='done')){G.doneAt=-1e9;mcShot(0,0,0,now())}else if(G.mode==='bull')G.bull={shots:[],done:false}}
   if(k==='r'){if(G.mode==='steel'){G.strings=[];resetString()}else if(G.mode==='bull')startBull();else if(G.mode==='react')startReact();else if(G.mode==='rogers')startRogers();else if(G.mode==='mancard')startMC(G.mc.long)}
 });
-function toggleFull(){if(document.fullscreenElement)document.exitFullscreen();else document.documentElement.requestFullscreen().catch(()=>{})}
+function toggleFull(){const d=document,e=d.documentElement;try{if(d.fullscreenElement||d.webkitFullscreenElement)(d.exitFullscreen||d.webkitExitFullscreen).call(d);else{const r=(e.requestFullscreen||e.webkitRequestFullscreen).call(e);if(r&&r.catch)r.catch(()=>{})}}catch(x){toast('Fullscreen is not available here. On iPad: Share → Add to Home Screen.')}}
 
 /* ---------- menu wiring ---------- */
 $('bBull').onclick=startBull;$('bRogers').onclick=startRogers;$('bMC').onclick=()=>{startMC();showMenu(false)};$('bMCL').onclick=()=>{startMC(1);showMenu(false)};$('bReact').onclick=startReact;$('bFull').onclick=toggleFull;
-$('bCam').onclick=()=>{ac();startCam()};$('bCalShoot').onclick=startCalib;$('bMenu').onclick=()=>{if(G.mode==='calib'){G.mode=cal.prev;cal=null}showMenu(true)};$('bCalClick').onclick=startCorners;$('bAcc').onclick=startAcc;$('bDiag').onclick=exportDiag;
+$('bCam').onclick=()=>{ac();startCam()};$('bCalShoot').onclick=startCalib;$('bCalAuto').onclick=autoCal;$('bMenu').onclick=()=>{if(G.mode==='calib'){G.mode=cal.prev;cal=null}showMenu(true)};$('bCalClick').onclick=startCorners;$('bAcc').onclick=startAcc;$('bDiag').onclick=exportDiag;
 const bind=(id,key,num)=>{const el=$(id);if(el.type==='checkbox')el.checked=S[key];else el.value=S[key];el.oninput=()=>{S[key]=el.type==='checkbox'?el.checked:num?+el.value:el.value;save()}};
-bind('sReady','ready',1);bind('sPar','par');bind('sDim','dim',1);bind('sSound','sound');bind('sScr','scrIn',1);bind('sDist','distFt',1);bind('sMcP','mcPistol');bind('sLaser','laser');
+bind('sReady','ready',1);bind('sPar','par');bind('sDim','dim',1);bind('sSound','sound');bind('sDark','dark');bind('sScr','scrIn',1);bind('sDist','distFt',1);bind('sMcP','mcPistol');bind('sLaser','laser');
 $('sLaser').addEventListener('input',()=>{D.init=false});
 // sensitivity slider is inverted: right = more sensitive = lower threshold
 $('sThr').value=215-S.thr;$('sThr').oninput=e=>{S.thr=215-e.target.value;save()};
@@ -601,8 +637,8 @@ $('sPhoto').onchange=e=>{const f=e.target.files[0];if(!f)return;const im=new Ima
 $('bPhotoClear').onclick=()=>{photo=null;$('sPhoto').value='';toast('Using built-in range')};
 $('bResetLayouts').onclick=()=>{S.layouts={};save();if(G.stage)G.stage=getStage(G.stage.id);toast('Stage layouts reset')};
 addEventListener('resize',resize);
-resize();calPill();G.mode='steel';G.stage=getStage('five');resetString();requestAnimationFrame(draw);
-log('start',{});window.__t={LOG,SNAP,detect,solveH,applyH,S,G,D,PW,PH,shot};
+resize();buildMaskSafe();calPill();G.mode='steel';G.stage=getStage('five');resetString();requestAnimationFrame(draw);
+log('start',{});window.__t={findQuad,quadOK,buildMask,setH,LOG,SNAP,detect,solveH,applyH,S,G,D,PW,PH,shot};
 </script>
 </body>
 </html>
