@@ -61,11 +61,11 @@
   <div class="row">
     <label>Make-ready delay <select id="sReady"><option value="0">none</option><option value="3">3 s</option><option value="5">5 s</option><option value="8">8 s</option></select></label>
     <label>Pop-up par time <select id="sPar"><option>0.8</option><option>1.0</option><option>1.5</option><option>2.0</option><option>3.0</option></select></label>
-    <label>Scene brightness <input type="range" id="sDim" min="30" max="100"></label>
+    <label>Scene brightness <input type="range" id="sDim" min="40" max="100"></label>
     <label><input type="checkbox" id="sSound"> Sound</label>
     <label><input type="checkbox" id="sMcP"> Man Card: pistol stages only</label>
     <label><input type="checkbox" id="sClicks"> Clicks and taps count as shots</label>
-    <label><input type="checkbox" id="sDark"> Dark targets (recommended; a laser dot washes out on white)</label>
+    <label><input type="checkbox" id="sDark"> Dark targets (recommended: the laser only reads well on black)</label>
   </div>
   <div class="row">
     <label>True-size targets: screen diagonal <input type="number" id="sScr" min="0" max="400" step="1" style="width:70px"> in</label>
@@ -97,7 +97,7 @@
       </div>
       <div class="row">
         <label>Laser <select id="sLaser"><option value="red">Red</option><option value="green">Green</option><option value="bright">IR / brightness only</option></select></label>
-        <label>Sensitivity <input type="range" id="sThr" min="15" max="200"></label>
+        <label>Sensitivity <input type="range" id="sThr" min="15" max="175"></label>
       </div>
       <div class="row" id="expRow" style="display:none">
         <label>Camera exposure <input type="range" id="sExp"></label>
@@ -119,7 +119,7 @@
   </div>
 
   <h2>Keys</h2>
-  <small><kbd>Esc</kbd> menu &nbsp; <kbd>Space</kbd> start / next string &nbsp; <kbd>R</kbd> reset drill &nbsp; <kbd>F</kbd> fullscreen &nbsp; <kbd>D</kbd> camera debug overlay &nbsp; <kbd>L</kbd> download diagnostic report &nbsp; <kbd>E</kbd> edit stage layout (drag plates, mouse wheel to resize, <kbd>N</kbd> new plate, <kbd>T</kbd> round/rectangle, <kbd>S</kbd> stop plate, <kbd>Del</kbd> remove)</small>
+  <small id="ver" style="margin-bottom:6px"></small><small><kbd>Esc</kbd> menu &nbsp; <kbd>Space</kbd> start / next string &nbsp; <kbd>R</kbd> reset drill &nbsp; <kbd>F</kbd> fullscreen &nbsp; <kbd>D</kbd> camera debug overlay &nbsp; <kbd>L</kbd> download diagnostic report &nbsp; <kbd>E</kbd> edit stage layout (drag plates, mouse wheel to resize, <kbd>N</kbd> new plate, <kbd>T</kbd> round/rectangle, <kbd>S</kbd> stop plate, <kbd>Del</kbd> remove)</small>
 </div></div>
 <button id="bMenu" aria-label="Menu" style="position:fixed;top:10px;right:10px;opacity:.55;padding:8px 12px;display:none">☰ Menu</button>
 <div id="toast"></div>
@@ -127,9 +127,11 @@
 <script>
 'use strict';
 /* ---------- settings ---------- */
+const VER='2026-12-10f';
 const LS='dryfire-range-v1';
 const S=Object.assign({laser:'red',thr:60,dim:85,ready:3,par:'1.5',sound:true,H:null,camId:'',layouts:{},mcPistol:true,scrIn:0,distFt:0,dark:true,clicks:true},
   (()=>{try{return JSON.parse(localStorage.getItem(LS))||{}}catch(e){return {}}})());
+if(S.thr<40)S.thr=60;if(S.dim<40)S.dim=40;
 const save=()=>{try{localStorage.setItem(LS,JSON.stringify(S))}catch(e){}};
 const $=id=>document.getElementById(id);
 const cv=$('c'),g=cv.getContext('2d');
@@ -216,14 +218,14 @@ function drawPlate(t,now,opt={}){
   g.save();g.translate(r*.05,r*.07);shapePath(g,t,r);g.fillStyle='#2f3133';g.fill();g.restore();
   shapePath(g,t,r);
   const fg=g.createRadialGradient(-r*.35,-r*.45,r*.1,0,0,r*1.35);
-  if(opt.kind==='shoot'){fg.addColorStop(0,'#7397c2');fg.addColorStop(.6,'#456f9f');fg.addColorStop(1,'#2d4f77')}
-  else if(S.dark){fg.addColorStop(0,'#4a4d52');fg.addColorStop(.6,'#2c2e32');fg.addColorStop(1,'#1b1c1f')}
+  if(opt.kind==='shoot'&&!S.dark){fg.addColorStop(0,'#7397c2');fg.addColorStop(.6,'#456f9f');fg.addColorStop(1,'#2d4f77')}
+  else if(S.dark){fg.addColorStop(0,'#000');fg.addColorStop(1,'#000')}
   else{fg.addColorStop(0,'#dcdcd6');fg.addColorStop(.6,'#b4b5b0');fg.addColorStop(1,'#8a8b87')}
-  g.fillStyle=fg;g.fill();g.lineWidth=Math.max(1,r*(S.dark?.07:.035));g.strokeStyle=S.dark?'rgba(205,208,205,.95)':'rgba(40,42,44,.75)';g.stroke();
+  g.fillStyle=fg;g.fill();g.lineWidth=Math.max(1,r*(S.dark?.07:.035));g.strokeStyle=S.dark?(opt.kind==='shoot'?'#4f8fe0':'rgba(205,208,205,.95)'):'rgba(40,42,44,.75)';if(S.dark&&opt.kind==='shoot')g.lineWidth=r*.16;g.stroke();
   g.save();shapePath(g,t,r);g.clip();
   if(!t._sp){const rn=mulberry32((t.x*9973+t.y*7919)*1000|0);t._sp=[];for(let i=0;i<26;i++)t._sp.push([rn()*2-1,rn()*2.2-1.1,rn()*.07+.015,rn()])}
-  t._sp.forEach(p=>{g.fillStyle=p[3]<.5?'rgba(90,70,50,.13)':'rgba(255,255,255,.1)';g.beginPath();g.arc(p[0]*r,p[1]*r,p[2]*r,0,7);g.fill()});
-  if(opt.kind==='noshoot'){g.strokeStyle=S.dark?'#d0d2cf':'#141414';g.lineWidth=r*.2;g.lineCap='butt';g.beginPath();g.moveTo(-r*.55,-r*.55);g.lineTo(r*.55,r*.55);g.moveTo(r*.55,-r*.55);g.lineTo(-r*.55,r*.55);g.stroke()}
+  if(!S.dark)t._sp.forEach(p=>{g.fillStyle=p[3]<.5?'rgba(90,70,50,.13)':'rgba(255,255,255,.1)';g.beginPath();g.arc(p[0]*r,p[1]*r,p[2]*r,0,7);g.fill()});
+  if(opt.kind==='noshoot'){g.strokeStyle=S.dark?'#d0d2cf':'#141414';g.lineWidth=r*(S.dark?.12:.2);g.lineCap='butt';g.beginPath();g.moveTo(-r*.55,-r*.55);g.lineTo(r*.55,r*.55);g.moveTo(r*.55,-r*.55);g.lineTo(-r*.55,r*.55);g.stroke()}
   (t.hits||[]).forEach(h=>{const hx=h[0]*r,hy=h[1]*r,k=Math.max(2.5,r*.075);
     g.fillStyle='rgba(235,235,230,.55)';g.beginPath();g.arc(hx,hy,k*1.7,0,7);g.fill();
     g.strokeStyle='rgba(70,72,74,.8)';g.lineWidth=Math.max(1,k*.3);for(let i=0;i<9;i++){const a=h[2]+i*.7,l=k*(1.6+((i*37)%5)*.35);g.beginPath();g.moveTo(hx+Math.cos(a)*k*.8,hy+Math.sin(a)*k*.8);g.lineTo(hx+Math.cos(a)*l,hy+Math.sin(a)*l);g.stroke()}
@@ -372,7 +374,7 @@ function drawMC(n){const m=G.mc,u=H*.026,k=MCI(),x=W/2,y=H*.45,by=H*.64;
   g.save();g.translate(x,y);g.rotate(m.hitT?Math.sin((n-m.hitT)/1000*38)*.05*Math.exp(-(n-m.hitT)/200):0);
   const P=[[-3,-12],[3,-12],[6,-9],[6,9],[3,12],[-3,12],[-6,9],[-6,-9]];
   const pth=o=>{g.beginPath();P.forEach((q,i)=>g[i?'lineTo':'moveTo'](q[0]*k+o,q[1]*k+o));g.closePath()};
-  pth(k*.5);g.fillStyle='#2f3133';g.fill();pth(0);const fg=g.createLinearGradient(-6*k,-12*k,6*k,12*k);fg.addColorStop(0,S.dark?'#4a4d52':'#dcdcd6');fg.addColorStop(1,S.dark?'#1b1c1f':'#96978f');g.fillStyle=fg;g.fill();g.strokeStyle=S.dark?'rgba(205,208,205,.95)':'rgba(40,42,44,.75)';g.lineWidth=Math.max(1,k*(S.dark?.45:.3));g.stroke();
+  pth(k*.5);g.fillStyle='#2f3133';g.fill();pth(0);const fg=g.createLinearGradient(-6*k,-12*k,6*k,12*k);fg.addColorStop(0,S.dark?'#000':'#dcdcd6');fg.addColorStop(1,S.dark?'#000':'#96978f');g.fillStyle=fg;g.fill();g.strokeStyle=S.dark?'rgba(205,208,205,.95)':'rgba(40,42,44,.75)';g.lineWidth=Math.max(1,k*(S.dark?.45:.3));g.stroke();
   m.hit.forEach(h=>{g.fillStyle=S.dark?'#b9bbb8':'#4b4d50';g.beginPath();g.arc(h[0]*k,h[1]*k,Math.max(2.5,k*.7),0,7);g.fill()});
   g.restore();
   g.font=`600 ${u*.6}px sans-serif`;g.textAlign='center';g.fillStyle='rgba(20,20,20,.6)';g.fillText('25 yd',x,by+u*1.3);
@@ -439,8 +441,8 @@ function drawBull(n){
   g.fillStyle='rgba(0,0,0,.3)';g.fillRect(cx-ppi*11.2,cy-ppi*11.2,ppi*23,ppi*23);
   g.fillStyle=dk?'#4a4034':'#a58a62';g.fillRect(cx-ppi*11.5,cy-ppi*11.5,ppi*23,ppi*23);
   g.fillStyle=paper;g.fillRect(cx-ppi*10.5,cy-ppi*10.5,ppi*21,ppi*21);
-  g.fillStyle=dk?'#000':'#161616';g.beginPath();g.arc(cx,cy,ppi*2.77,0,7);g.fill();
-  RINGS.forEach(([r,v])=>{g.strokeStyle=r<=2.77?inner:ink;g.lineWidth=Math.max(1,ppi*(dk&&r===2.77?.09:.035));g.beginPath();g.arc(cx,cy,ppi*r,0,7);g.stroke();
+  g.fillStyle=dk?'#000':'#161616';g.beginPath();g.arc(cx,cy,ppi*(dk?7.4:2.77),0,7);g.fill();
+  RINGS.forEach(([r,v])=>{g.strokeStyle=r<=2.77?inner:ink;g.lineWidth=Math.max(1,ppi*(dk&&(r===2.77||r===7.4)?.09:.035));g.beginPath();g.arc(cx,cy,ppi*r,0,7);g.stroke();
     if(v!=='X'){g.font=`600 ${ppi*.5}px sans-serif`;g.textAlign='center';g.fillStyle=r<=2.77?inner:ink;g.fillText(v,cx+ppi*(r-.42),cy+ppi*.17)}});
   b.shots.forEach((s,i)=>{const x=cx+s.dx*ppi,y=cy+s.dy*ppi,k=ppi*.18;g.fillStyle=dk?'#6f7173':'#e9e4d3';g.beginPath();g.arc(x,y,k*1.5,0,7);g.fill();g.fillStyle=dk?'#d7d9d5':'#050505';g.beginPath();g.arc(x,y,k,0,7);g.fill();
     if(i===b.shots.length-1){g.strokeStyle='#5fa8e6';g.lineWidth=Math.max(2,ppi*.06);g.beginPath();g.arc(x,y,k*2.6,0,7);g.stroke()}});
@@ -570,9 +572,9 @@ const CP=[[.12,.14],[.88,.14],[.88,.86],[.12,.86]];let cal=null;
 function startCalib(){if(!D.running){toast('Start the camera first');return}cal={i:0,pts:[],prev:G.mode};G.mode='calib';showMenu(false)}
 function calibShot(ev){cal.pts.push([ev.x,ev.y]);beep(1500,.08,.15);cal.i++;
   if(cal.i>=4){const h=quadOK(cal.pts)?solveH(cal.pts,CP):null;G.mode=cal.prev;cal=null;log('calib',{pts:cal?null:0,ok:!!h});if(h){setH(h);toast('Calibrated. Shots now map to the screen.')}else toast('Calibration failed: the four points did not form a proper rectangle (stray detections?). Use Auto-calibrate instead.',6000);calPill();showMenu(true)}}
-function drawCalib(n){g.fillStyle='#000';g.fillRect(0,0,W,H);const p=CP[cal.i],x=p[0]*W,y=p[1]*H,k=H*.05;
-  g.strokeStyle='#9aa3a8';g.lineWidth=Math.max(2,H*.004);g.beginPath();g.arc(x,y,k*.6,0,7);g.moveTo(x-k,y);g.lineTo(x+k,y);g.moveTo(x,y-k);g.lineTo(x,y+k);g.stroke();
-  txt(`Shoot the centre of the crosshair  (${cal.i+1} / 4)`,W/2,H/2,H*.035,'center','#cfd5d8',600,false);txt('Esc to cancel',W/2,H/2+H*.06,H*.024,'center','#8b9499',500,false)}
+function drawCalib(n){g.fillStyle='#3a3d40';g.fillRect(0,0,W,H);const p=CP[cal.i],x=p[0]*W,y=p[1]*H,k=H*.05;
+  g.fillStyle='#000';g.beginPath();g.arc(x,y,k*1.5,0,7);g.fill();g.strokeStyle='#9aa3a8';g.lineWidth=Math.max(2,H*.004);g.beginPath();g.arc(x,y,k*1.5,0,7);g.stroke();g.strokeStyle='#555';g.lineWidth=Math.max(1,H*.002);g.beginPath();g.moveTo(x-k*.3,y);g.lineTo(x+k*.3,y);g.moveTo(x,y-k*.3);g.lineTo(x,y+k*.3);g.stroke();
+  txt(`Shoot the centre of the black disc  (${cal.i+1} / 4)`,W/2,H/2,H*.035,'center','#cfd5d8',600,false);txt('Esc to cancel',W/2,H/2+H*.06,H*.024,'center','#8b9499',500,false)}
 /* calibration by clicking corners in preview */
 function startCorners(){if(!D.running){toast('Start the camera first');return}clickPts=[];G._prev=G.mode;G.mode='corners';$('calHelp').textContent='The projector is now showing a plain bright frame. In the preview, click the four corners of the projected image in order: top-left, top-right, bottom-right, bottom-left.'}
 pv.addEventListener('click',e=>{if(!clickPts)return;const r=pv.getBoundingClientRect();clickPts.push([(e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height]);
@@ -583,14 +585,14 @@ function startAcc(){if(!S.H&&D.running){toast('Calibrate first');return}acc={i:0
 function accShot(x,y){if(!acc||acc.i>=9)return;const p=AP[acc.i];acc.res.push({tx:p[0],ty:p[1],x:r3(x),y:r3(y)});beep(1500,.08,.15);acc.i++;
   if(acc.i>=9){const e=acc.res.map(r=>Math.hypot((r.x-r.tx)*W,(r.y-r.ty)*H)/H*100);acc.mean=e.reduce((a,b)=>a+b,0)/9;acc.max=Math.max(...e);log('accuracy',{res:acc.res,meanPctH:r3(acc.mean),maxPctH:r3(acc.max)})}}
 function drawAcc(){g.fillStyle='#3a3d40';g.fillRect(0,0,W,H);const k=H*.04;
-  const cross=(p,col)=>{const x=p[0]*W,y=p[1]*H;g.strokeStyle=col;g.lineWidth=Math.max(2,H*.004);g.beginPath();g.arc(x,y,k*.5,0,7);g.moveTo(x-k,y);g.lineTo(x+k,y);g.moveTo(x,y-k);g.lineTo(x,y+k);g.stroke()};
+  const cross=(p,col)=>{const x=p[0]*W,y=p[1]*H;g.fillStyle='#000';g.beginPath();g.arc(x,y,k*1.8,0,7);g.fill();g.strokeStyle=col;g.lineWidth=Math.max(2,H*.004);g.beginPath();g.arc(x,y,k*1.8,0,7);g.stroke();g.strokeStyle='#555';g.lineWidth=Math.max(1,H*.002);g.beginPath();g.moveTo(x-k*.35,y);g.lineTo(x+k*.35,y);g.moveTo(x,y-k*.35);g.lineTo(x,y+k*.35);g.stroke()};
   if(!acc)return;
-  if(acc.i<9){cross(AP[acc.i],'#d5d9dc');txt(`Shoot the centre of the crosshair  (${acc.i+1} / 9)`,W/2,H*.3,H*.03,'center','#d5d9dc',600,false)}
+  if(acc.i<9){cross(AP[acc.i],'#d5d9dc');txt(`Shoot the centre of the black disc  (${acc.i+1} / 9)`,W/2,H*.3,H*.03,'center','#d5d9dc',600,false)}
   else{AP.forEach(p=>cross(p,'#8b9499'));acc.res.forEach(r=>{g.strokeStyle='#5fa8e6';g.lineWidth=Math.max(2,H*.005);g.beginPath();g.moveTo(r.tx*W,r.ty*H);g.lineTo(r.x*W,r.y*H);g.stroke();g.fillStyle='#5fa8e6';g.beginPath();g.arc(r.x*W,r.y*H,H*.008,0,7);g.fill()});
     txt(`average error ${acc.mean.toFixed(1)}% of screen height · worst ${acc.max.toFixed(1)}%`,W/2,H*.3,H*.03,'center','#fff',600,false);
     txt(acc.mean<1.5?'Good. Under about 1.5% is as tight as this setup gets.':'Blue dots are where each shot registered. Recalibrate if they lean the same way; Esc for menu.',W/2,H*.36,H*.022,'center','#cfd5d8',500,false)}}
 function exportDiag(){let base=null;try{if(D.running)base=pc.toDataURL('image/jpeg',.7)}catch(e){}
-  const tr=D.track,rep={app:'dryfire-range',when:new Date().toISOString(),ua:navigator.userAgent,screen:{W,H,dpr:devicePixelRatio,inner:[innerWidth,innerHeight],fullscreen:!!document.fullscreenElement},
+  const tr=D.track,rep={app:'dryfire-range',ver:VER,when:new Date().toISOString(),ua:navigator.userAgent,screen:{W,H,dpr:devicePixelRatio,inner:[innerWidth,innerHeight],fullscreen:!!document.fullscreenElement},
     settings:Object.assign({},S,{camId:undefined}),camera:tr?{label:tr.label,settings:Object.assign({},tr.getSettings(),{deviceId:undefined,groupId:undefined}),caps:tr.getCapabilities?Object.assign({},tr.getCapabilities(),{deviceId:undefined,groupId:undefined}):null}:null,
     proc:[PW,PH],now:Math.round(performance.now()),accuracy:acc&&acc.res,log:LOG,baselineFrame:base,shotFrames:SNAP};
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(rep)],{type:'application/json'}));a.download=`dryfire-diagnostic-${new Date().toISOString().replace(/[:.]/g,'-').slice(0,19)}.json`;a.click();toast(`Diagnostic report saved: ${LOG.length} log entries, ${SNAP.length} shot frames`)}
@@ -642,7 +644,7 @@ $('bPhotoClear').onclick=()=>{photo=null;$('sPhoto').value='';toast('Using built
 $('bResetLayouts').onclick=()=>{S.layouts={};save();if(G.stage)G.stage=getStage(G.stage.id);toast('Stage layouts reset')};
 let rzT=0,lastWH='';addEventListener('resize',()=>{resize();const k=W+'x'+H;if(k===lastWH)return;lastWH=k;clearTimeout(rzT);if(D.running&&S.H&&G.mode!=='flash')rzT=setTimeout(()=>{log('relayout',{W,H});toast('Screen layout changed: recalibrating');const m=menuOpen();autoCal().then(()=>showMenu(m))},900)});
 resize();buildMaskSafe();calPill();G.mode='steel';G.stage=getStage('five');resetString();requestAnimationFrame(draw);
-log('start',{});window.__t={findQuad,quadOK,buildMask,setH,LOG,SNAP,detect,solveH,applyH,S,G,D,PW,PH,shot};
+log('start',{ver:VER});$('ver').textContent='Version '+VER;window.__t={findQuad,quadOK,buildMask,setH,LOG,SNAP,detect,solveH,applyH,S,G,D,PW,PH,shot};
 </script>
 </body>
 </html>
