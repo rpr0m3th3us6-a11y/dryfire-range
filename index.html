@@ -103,8 +103,11 @@
       </div>
       <div class="row">
         <button id="bCalAuto"><b>Auto-calibrate</b> (screen flashes for 2 seconds)</button>
-        <button id="bCalShoot">Manual: shoot 4 crosshairs</button>
-        <button id="bCalClick">Manual: click 4 screen corners</button>
+      </div>
+      <details style="margin:4px 0 8px"><summary style="cursor:pointer;font-size:13px;color:#9aa3a8">Manual calibration (only if auto-calibrate fails; either one replaces the auto result)</summary><div class="row">
+        <button id="bCalShoot">Shoot 4 crosshairs</button>
+        <button id="bCalClick">Click 4 screen corners</button></div></details>
+      <div class="row" style="display:none">
       </div>
       <div class="row">
         <button id="bAcc">Accuracy check: shoot 9 points</button>
@@ -512,7 +515,7 @@ function detect(img,t){ // returns {x,y} in 0..1 camera coords on a new shot, el
   const d=img.data,mode=S.laser,thr=S.thr,col=mode!=='bright',mk=D.mask&&G.mode!=='calib'&&G.mode!=='corners'&&G.mode!=='flash'?D.mask:null;let max=-1e9,mi=-1;
   for(let p=0,i=0;p<NP;p++,i+=4){const r=d[i],gg=d[i+1],b=d[i+2];const s=mode==='red'?r-(gg+b)*.5:mode==='green'?gg-(r+b)*.5:(r+gg+b)/3;sc[p]=s;
     // a laser dot often blows out to pure white in the camera; count newly-saturated pixels too
-    let w=0;if(col){const m=r<gg?(r<b?r:b):(gg<b?gg:b);if(m>215)w=(m-215)*3}ws[p]=w;
+    const w=0;ws[p]=0; // white-saturation scoring removed: bright white screen content flickers in the camera and fired false shots
     if(D.init&&(!mk||mk[p])){const df=s-bg[p]+w-wb[p];if(df>max){max=df;mi=p}}}
   if(!D.init){bg.set(sc);wb.set(ws);D.init=true;return null}
   if(mi<0){D.on=false;D.off++;return null}
