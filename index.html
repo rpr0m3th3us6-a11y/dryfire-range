@@ -122,12 +122,13 @@
   <small id="ver" style="margin-bottom:6px"></small><small><kbd>Esc</kbd> menu &nbsp; <kbd>Space</kbd> start / next string &nbsp; <kbd>R</kbd> reset drill &nbsp; <kbd>F</kbd> fullscreen &nbsp; <kbd>D</kbd> camera debug overlay &nbsp; <kbd>L</kbd> download diagnostic report &nbsp; <kbd>E</kbd> edit stage layout (drag plates, mouse wheel to resize, <kbd>N</kbd> new plate, <kbd>T</kbd> round/rectangle, <kbd>S</kbd> stop plate, <kbd>Del</kbd> remove)</small>
 </div></div>
 <button id="bMenu" aria-label="Menu" style="position:fixed;top:10px;right:10px;opacity:.55;padding:8px 12px;display:none">☰ Menu</button>
+<button id="bZero" style="position:fixed;left:50%;bottom:12%;transform:translateX(-50%);display:none;padding:14px 22px;font-size:17px;text-align:center;background:#1f3a57;border-color:#4f8fe0">Zero to these 9 shots (Z)</button>
 <div id="toast"></div>
 
 <script>
 'use strict';
 /* ---------- settings ---------- */
-const VER='2026-12-10f';
+const VER='2026-12-10g';
 const LS='dryfire-range-v1';
 const S=Object.assign({laser:'red',thr:60,dim:85,ready:3,par:'1.5',sound:true,H:null,camId:'',layouts:{},mcPistol:true,scrIn:0,distFt:0,dark:true,clicks:true},
   (()=>{try{return JSON.parse(localStorage.getItem(LS))||{}}catch(e){return {}}})());
@@ -255,7 +256,7 @@ STAGES.forEach(s=>{const b=document.createElement('button');b.className='mode';b
 /* ---------- game state ---------- */
 const G={mode:'none',phase:'idle',fx:[],marks:[],strings:[],debug:false,edit:false};
 const now=()=>performance.now();
-function showMenu(v){$('menu').classList.toggle('hidden',!v);$('bMenu').style.display=v||!matchMedia('(pointer:coarse)').matches?'none':''}
+function showMenu(v){if(v||G.mode!=='acc')$('bZero').style.display='none';$('menu').classList.toggle('hidden',!v);$('bMenu').style.display=v||!matchMedia('(pointer:coarse)').matches?'none':''}
 const menuOpen=()=>!$('menu').classList.contains('hidden');
 function startSteel(id){ac();G.mode='steel';G.stage=getStage(id);G.strings=[];G.edit=false;resetString();showMenu(false)}
 function resetString(){if(G.stage)G.stage.targets.forEach(t=>{t.hit=false;t.hits=[];t.hitT=0});G.phase='idle';G.splits=[];G.marks=[];G.result=null}
@@ -476,6 +477,11 @@ function solveH(src,dst){ // 4 pts each [[x,y]..] -> 3x3 (9 array)
   for(let c=0;c<8;c++){let p=c;for(let r=c+1;r<8;r++)if(Math.abs(A[r][c])>Math.abs(A[p][c]))p=r;if(Math.abs(A[p][c])<1e-10)return null;[A[c],A[p]]=[A[p],A[c]];
     for(let r=0;r<8;r++)if(r!==c){const f=A[r][c]/A[c][c];for(let k=c;k<9;k++)A[r][k]-=f*A[c][k]}}
   const h=A.map((r,i)=>r[8]/r[i]);h.push(1);return h}
+function solveHn(src,dst){const n=src.length,M=Array.from({length:8},()=>new Array(9).fill(0));
+  for(let i=0;i<n;i++){const [x,y]=src[i],[u,v]=dst[i];for(const [row,rhs] of [[[x,y,1,0,0,0,-u*x,-u*y],u],[[0,0,0,x,y,1,-v*x,-v*y],v]]){for(let a=0;a<8;a++){for(let b=0;b<8;b++)M[a][b]+=row[a]*row[b];M[a][8]+=row[a]*rhs}}}
+  for(let c=0;c<8;c++){let p=c;for(let r=c+1;r<8;r++)if(Math.abs(M[r][c])>Math.abs(M[p][c]))p=r;if(Math.abs(M[p][c])<1e-12)return null;[M[c],M[p]]=[M[p],M[c]];
+    for(let r=0;r<8;r++)if(r!==c){const f=M[r][c]/M[c][c];for(let k=c;k<9;k++)M[r][k]-=f*M[c][k]}}
+  const h=M.map((r,i)=>r[8]/r[i]);h.push(1);return h}
 function applyH(h,x,y){const w=h[6]*x+h[7]*y+h[8];return [(h[0]*x+h[1]*y+h[2])/w,(h[3]*x+h[4]*y+h[5])/w]}
 
 function invQuad(h){ // camera-space corners of the screen, from screen->? we only have cam->screen, so invert numerically
@@ -537,7 +543,7 @@ function detect(img,t){ // returns {x,y} in 0..1 camera coords on a new shot, el
   D.on=found;return ev}
 function onRawShot(ev,t){
   if(G.mode==='calib'){calibShot(ev);return}
-  if(!S.H){log('nocal',{});return}const [x,y]=applyH(S.H,ev.x,ev.y);if(x<-.03||x>1.03||y<-.03||y>1.03){log('offscreen',{x:r3(x),y:r3(y)});return}shot(Math.min(1,Math.max(0,x)),Math.min(1,Math.max(0,y)),t)}
+  G.lastCam={x:ev.x,y:ev.y,t};if(!S.H){log('nocal',{});return}const [x,y]=applyH(S.H,ev.x,ev.y);if(x<-.03||x>1.03||y<-.03||y>1.03){log('offscreen',{x:r3(x),y:r3(y)});return}shot(Math.min(1,Math.max(0,x)),Math.min(1,Math.max(0,y)),t)}
 function frame(){
   if(!D.running)return;
   if(vid.readyState>=2){pctx.drawImage(vid,0,0,PW,PH);const t=now();const ev=detect(pctx.getImageData(0,0,PW,PH),t);D.fc=(D.fc||0)+1;
@@ -581,16 +587,20 @@ pv.addEventListener('click',e=>{if(!clickPts)return;const r=pv.getBoundingClient
   if(clickPts.length===4){const h=quadOK(clickPts)?solveH(clickPts,[[0,0],[1,0],[1,1],[0,1]]):null;G.mode=G._prev;if(h){setH(h);toast('Calibrated from corners.')}else toast('Calibration failed: click top-left, top-right, bottom-right, bottom-left in that order.',6000);clickPts=null;calPill();$('calHelp').textContent='Calibrated. Test it: start a drill and shoot a plate. If hits land off, recalibrate with the crosshair method.'}});
 /* accuracy check */
 const AP=[.15,.5,.85].flatMap(y=>[.15,.5,.85].map(x=>[x,y]));let acc=null;
-function startAcc(){if(!S.H&&D.running){toast('Calibrate first');return}acc={i:0,res:[]};G.mode='acc';G.phase='idle';showMenu(false)}
-function accShot(x,y){if(!acc||acc.i>=9)return;const p=AP[acc.i];acc.res.push({tx:p[0],ty:p[1],x:r3(x),y:r3(y)});beep(1500,.08,.15);acc.i++;
-  if(acc.i>=9){const e=acc.res.map(r=>Math.hypot((r.x-r.tx)*W,(r.y-r.ty)*H)/H*100);acc.mean=e.reduce((a,b)=>a+b,0)/9;acc.max=Math.max(...e);log('accuracy',{res:acc.res,meanPctH:r3(acc.mean),maxPctH:r3(acc.max)})}}
+function startAcc(){$('bZero').style.display='none';if(!S.H&&D.running){toast('Calibrate first');return}acc={i:0,res:[]};G.mode='acc';G.phase='idle';showMenu(false)}
+function accShot(x,y){if(!acc||acc.i>=9)return;const p=AP[acc.i];const lc=G.lastCam&&now()-G.lastCam.t<200?G.lastCam:null;acc.res.push({tx:p[0],ty:p[1],x:r3(x),y:r3(y),cx:lc&&lc.x,cy:lc&&lc.y});beep(1500,.08,.15);acc.i++;
+  if(acc.i>=9){const e=acc.res.map(r=>Math.hypot((r.x-r.tx)*W,(r.y-r.ty)*H)/H*100);acc.mean=e.reduce((a,b)=>a+b,0)/9;acc.max=Math.max(...e);log('accuracy',{res:acc.res,meanPctH:r3(acc.mean),maxPctH:r3(acc.max)});acc.canZero=acc.res.every(r=>r.cx!=null)&&acc.max<15;$('bZero').style.display=acc.canZero?'':'none'}}
+function zeroCal(){if(!acc||!acc.canZero)return;const h=solveHn(acc.res.map(r=>[r.cx,r.cy]),acc.res.map(r=>[r.tx,r.ty]));if(!h){toast('Could not zero from these shots.');return}
+  const e=acc.res.map(r=>{const q=applyH(h,r.cx,r.cy);return Math.hypot((q[0]-r.tx)*W,(q[1]-r.ty)*H)/H*100}),mx=Math.max(...e);log('zero',{before:r3(acc.mean),residMax:r3(mx)});
+  if(mx>5){toast('One of those shots looks like a flyer, so I did not zero. Run the check again.',6000);return}
+  setH(h);$('bZero').style.display='none';toast('Zeroed to your sights. Shoot the 9 discs again to confirm.',5000);acc={i:0,res:[]}}
 function drawAcc(){g.fillStyle='#3a3d40';g.fillRect(0,0,W,H);const k=H*.04;
   const cross=(p,col)=>{const x=p[0]*W,y=p[1]*H;g.fillStyle='#000';g.beginPath();g.arc(x,y,k*1.8,0,7);g.fill();g.strokeStyle=col;g.lineWidth=Math.max(2,H*.004);g.beginPath();g.arc(x,y,k*1.8,0,7);g.stroke();g.strokeStyle='#555';g.lineWidth=Math.max(1,H*.002);g.beginPath();g.moveTo(x-k*.35,y);g.lineTo(x+k*.35,y);g.moveTo(x,y-k*.35);g.lineTo(x,y+k*.35);g.stroke()};
   if(!acc)return;
   if(acc.i<9){cross(AP[acc.i],'#d5d9dc');txt(`Shoot the centre of the black disc  (${acc.i+1} / 9)`,W/2,H*.3,H*.03,'center','#d5d9dc',600,false)}
   else{AP.forEach(p=>cross(p,'#8b9499'));acc.res.forEach(r=>{g.strokeStyle='#5fa8e6';g.lineWidth=Math.max(2,H*.005);g.beginPath();g.moveTo(r.tx*W,r.ty*H);g.lineTo(r.x*W,r.y*H);g.stroke();g.fillStyle='#5fa8e6';g.beginPath();g.arc(r.x*W,r.y*H,H*.008,0,7);g.fill()});
     txt(`average error ${acc.mean.toFixed(1)}% of screen height · worst ${acc.max.toFixed(1)}%`,W/2,H*.3,H*.03,'center','#fff',600,false);
-    txt(acc.mean<1.5?'Good. Under about 1.5% is as tight as this setup gets.':'Blue dots are where each shot registered. Recalibrate if they lean the same way; Esc for menu.',W/2,H*.36,H*.022,'center','#cfd5d8',500,false)}}
+    txt(acc.mean<1.5?'Good. Under about 1.5% is as tight as this setup gets.':'Blue dots are where each shot registered. If they lean the same way, zero to them.',W/2,H*.36,H*.022,'center','#cfd5d8',500,false)}}
 function exportDiag(){let base=null;try{if(D.running)base=pc.toDataURL('image/jpeg',.7)}catch(e){}
   const tr=D.track,rep={app:'dryfire-range',ver:VER,when:new Date().toISOString(),ua:navigator.userAgent,screen:{W,H,dpr:devicePixelRatio,inner:[innerWidth,innerHeight],fullscreen:!!document.fullscreenElement},
     settings:Object.assign({},S,{camId:undefined}),camera:tr?{label:tr.label,settings:Object.assign({},tr.getSettings(),{deviceId:undefined,groupId:undefined}),caps:tr.getCapabilities?Object.assign({},tr.getCapabilities(),{deviceId:undefined,groupId:undefined}):null}:null,
@@ -614,6 +624,7 @@ addEventListener('keydown',e=>{
   if(k==='escape'){if(G.mode==='calib'){G.mode=cal.prev;cal=null}showMenu(!menuOpen());return}
   if(k==='f'){toggleFull();return}
   if(k==='l'){exportDiag();return}
+  if(k==='z'&&G.mode==='acc'){zeroCal();return}
   if(menuOpen())return;
   if(k==='d')G.debug=!G.debug;
   if(G.edit&&G.mode==='steel'){const t=tAt(mouse[0],mouse[1]),ts=G.stage.targets;
@@ -631,7 +642,7 @@ function toggleFull(){const d=document,e=d.documentElement;try{if(d.fullscreenEl
 
 /* ---------- menu wiring ---------- */
 $('bBull').onclick=startBull;$('bRogers').onclick=startRogers;$('bMC').onclick=()=>{startMC();showMenu(false)};$('bMCL').onclick=()=>{startMC(1);showMenu(false)};$('bReact').onclick=startReact;$('bFull').onclick=toggleFull;
-$('bCam').onclick=()=>{ac();startCam()};$('bCalShoot').onclick=startCalib;$('bCalAuto').onclick=autoCal;$('bMenu').onclick=()=>{if(G.mode==='calib'){G.mode=cal.prev;cal=null}showMenu(true)};$('bCalClick').onclick=startCorners;$('bAcc').onclick=startAcc;$('bDiag').onclick=exportDiag;
+$('bCam').onclick=()=>{ac();startCam()};$('bCalShoot').onclick=startCalib;$('bCalAuto').onclick=autoCal;$('bZero').onclick=zeroCal;$('bMenu').onclick=()=>{if(G.mode==='calib'){G.mode=cal.prev;cal=null}showMenu(true)};$('bCalClick').onclick=startCorners;$('bAcc').onclick=startAcc;$('bDiag').onclick=exportDiag;
 const bind=(id,key,num)=>{const el=$(id);if(el.type==='checkbox')el.checked=S[key];else el.value=S[key];el.oninput=()=>{S[key]=el.type==='checkbox'?el.checked:num?+el.value:el.value;save()}};
 bind('sReady','ready',1);bind('sPar','par');bind('sDim','dim',1);bind('sSound','sound');bind('sDark','dark');bind('sClicks','clicks');bind('sScr','scrIn',1);bind('sDist','distFt',1);bind('sMcP','mcPistol');bind('sLaser','laser');
 $('sLaser').addEventListener('input',()=>{D.init=false});
@@ -644,7 +655,7 @@ $('bPhotoClear').onclick=()=>{photo=null;$('sPhoto').value='';toast('Using built
 $('bResetLayouts').onclick=()=>{S.layouts={};save();if(G.stage)G.stage=getStage(G.stage.id);toast('Stage layouts reset')};
 let rzT=0,lastWH='';addEventListener('resize',()=>{resize();const k=W+'x'+H;if(k===lastWH)return;lastWH=k;clearTimeout(rzT);if(D.running&&S.H&&G.mode!=='flash')rzT=setTimeout(()=>{log('relayout',{W,H});toast('Screen layout changed: recalibrating');const m=menuOpen();autoCal().then(()=>showMenu(m))},900)});
 resize();buildMaskSafe();calPill();G.mode='steel';G.stage=getStage('five');resetString();requestAnimationFrame(draw);
-log('start',{ver:VER});$('ver').textContent='Version '+VER;window.__t={findQuad,quadOK,buildMask,setH,LOG,SNAP,detect,solveH,applyH,S,G,D,PW,PH,shot};
+log('start',{ver:VER});$('ver').textContent='Version '+VER;window.__t={solveHn,onRawShot,zeroCal,findQuad,quadOK,buildMask,setH,LOG,SNAP,detect,solveH,applyH,S,G,D,PW,PH,shot};
 </script>
 </body>
 </html>
