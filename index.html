@@ -64,6 +64,7 @@
     <label>Scene brightness <input type="range" id="sDim" min="30" max="100"></label>
     <label><input type="checkbox" id="sSound"> Sound</label>
     <label><input type="checkbox" id="sMcP"> Man Card: pistol stages only</label>
+    <label><input type="checkbox" id="sClicks"> Clicks and taps count as shots</label>
     <label><input type="checkbox" id="sDark"> Dark targets (recommended; a laser dot washes out on white)</label>
   </div>
   <div class="row">
@@ -127,7 +128,7 @@
 'use strict';
 /* ---------- settings ---------- */
 const LS='dryfire-range-v1';
-const S=Object.assign({laser:'red',thr:60,dim:85,ready:3,par:'1.5',sound:true,H:null,camId:'',layouts:{},mcPistol:true,scrIn:0,distFt:0,dark:true},
+const S=Object.assign({laser:'red',thr:60,dim:85,ready:3,par:'1.5',sound:true,H:null,camId:'',layouts:{},mcPistol:true,scrIn:0,distFt:0,dark:true,clicks:true},
   (()=>{try{return JSON.parse(localStorage.getItem(LS))||{}}catch(e){return {}}})());
 const save=()=>{try{localStorage.setItem(LS,JSON.stringify(S))}catch(e){}};
 const $=id=>document.getElementById(id);
@@ -343,7 +344,7 @@ function drawRogers(n){const r=G.rg,u=H*.026,st=RSTAGES[Math.min(r.si,8)];
   if(G.phase==='run')txt(`STAGE ${r.si+1}/9 · ${st.name.toUpperCase()} · ${r.hits}/${r.ev.length}`,W-u*1.2,u*2.2,u*.9,'right','#cfd5d8');
   if(G.phase==='idle'){const last=r.scores.length?`last stage ${r.scores[r.si-1]}/${r.poss[r.si-1]} · `:'';banner(`STAGE ${r.si+1}/9 · ${st.name.toUpperCase()}`,`${last}${st.how} · shoot anywhere or SPACE to start`)}
   else if(G.phase==='standby')banner(n-G.armAt<S.ready*1000?'MAKE READY':'STANDBY',st.how);
-  else if(G.phase==='done'){const rate=done>=110?'ADVANCED':done>=90?'INTERMEDIATE':done>=70?'BASIC':'NO RATING';banner(`${done} / 125 · ${rate}`,'basic 70 · intermediate 90 · advanced 110 · shoot or SPACE to run it again',done>=70?'#bfe3c4':'#ffb3a6')}}
+  else if(G.phase==='done'){const rate=done>=110?'ADVANCED':done>=90?'INTERMEDIATE':done>=70?'BASIC':'NO RATING';banner(`${done} / 125 · ${rate}`,'basic 70 · intermediate 90 · advanced 110 · shoot or SPACE to run it again',done>=70?'#bfe3c4':'#c9b6ff')}}
 /* man card (short + long card) */
 const MCS=[{name:'Pistol · compressed ready',how:'pistol at compressed ready, one shot',par:1000,pistol:1},{name:'Pistol · from the holster',how:'holstered, hands relaxed, one shot',par:1500,pistol:1},
  {name:'Rifle · low ready',how:'rifle at low ready, one shot',par:1000},{name:'Rifle · high ready',how:'rifle at high ready, one shot',par:1000},{name:'Rifle to pistol',how:'one rifle shot, transition, one pistol shot',par:2500,shots:2}];
@@ -377,13 +378,13 @@ function drawMC(n){const m=G.mc,u=H*.026,k=MCI(),x=W/2,y=H*.45,by=H*.64;
   g.font=`600 ${u*.6}px sans-serif`;g.textAlign='center';g.fillStyle='rgba(20,20,20,.6)';g.fillText('25 yd',x,by+u*1.3);
   txt(`MAN CARD · ${m.long?'LONG':'SHORT'} CARD`,u*1.2,u*2.2,u*.9,'left','#cfd5d8');
   const fs=u*(m.st.length>8?.62:.75);
-  m.st.forEach((s,i)=>txt(`${String(i+1).padStart(2,' ')}. ${s.name}`.padEnd(38,' ')+`par ${fmt(s.par)}  ${m.times[i]!=null?fmt(m.times[i])+' PASS':i===m.si&&m.fail?'FAIL':i===m.si&&m.tries?'2nd try':''}`,u*1.2,u*4+i*fs*1.5,fs,'left',m.times[i]!=null?'#bfe3c4':i===m.si&&(m.fail||m.tries)?'#ffb3a6':'#fff'));
+  m.st.forEach((s,i)=>txt(`${String(i+1).padStart(2,' ')}. ${s.name}`.padEnd(38,' ')+`par ${fmt(s.par)}  ${m.times[i]!=null?fmt(m.times[i])+' PASS':i===m.si&&m.fail?'FAIL':i===m.si&&m.tries?'2nd try':''}`,u*1.2,u*4+i*fs*1.5,fs,'left',m.times[i]!=null?'#bfe3c4':i===m.si&&(m.fail||m.tries)?'#c9b6ff':'#fff'));
   const st=m.st[Math.min(m.si,m.st.length-1)],need=st.shots||1;
-  txt(G.phase==='run'?fmt(n-G.t0):m.last!=null?fmt(m.last):'0.00',W/2,u*3.6,u*2.8,'center',m.fail||m.note?'#ffb3a6':'#fff');
+  txt(G.phase==='run'?fmt(n-G.t0):m.last!=null?fmt(m.last):'0.00',W/2,u*3.6,u*2.8,'center',m.fail||m.note?'#c9b6ff':'#fff');
   if(G.phase==='run'&&need>1)txt(`${m.got}/${need} hits`,W/2,u*5.2,u,'center','#cfd5d8');
-  if(G.phase==='idle')banner(`STAGE ${m.si+1}/${m.st.length} · ${st.name.toUpperCase()}`,`${m.note?'FAILED: '+m.note+' · last attempt · ':m.si?'passed in '+fmt(m.times[m.si-1])+' s · ':''}${st.how} · par ${fmt(st.par)} s · shoot or SPACE`,m.note?'#ffb3a6':'#fff');
+  if(G.phase==='idle')banner(`STAGE ${m.si+1}/${m.st.length} · ${st.name.toUpperCase()}`,`${m.note?'FAILED: '+m.note+' · last attempt · ':m.si?'passed in '+fmt(m.times[m.si-1])+' s · ':''}${st.how} · par ${fmt(st.par)} s · shoot or SPACE`,m.note?'#c9b6ff':'#fff');
   else if(G.phase==='standby')banner(n-G.armAt<S.ready*1000?'MAKE READY':'STANDBY',st.how);
-  else if(G.phase==='done')m.fail?banner(m.long?'LONG CARD FAILED':'FAILED · START OVER',`${st.name}: ${m.fail} · shoot or SPACE to try again`,'#ffb3a6'):banner(m.long?'LONG CARD EARNED':'MAN CARD EARNED',`${m.times.map(fmt).join(' · ')} · shoot or SPACE to run it again`,'#bfe3c4')}
+  else if(G.phase==='done')m.fail?banner(m.long?'LONG CARD FAILED':'FAILED · START OVER',`${st.name}: ${m.fail} · shoot or SPACE to try again`,'#c9b6ff'):banner(m.long?'LONG CARD EARNED':'MAN CARD EARNED',`${m.times.map(fmt).join(' · ')} · shoot or SPACE to run it again`,'#bfe3c4')}
 function update(n){
   if(G.mode==='mancard'&&G.phase==='run'){const m=G.mc,par=m.st[m.si].par;if(!m.pb&&n-G.t0>=par){m.pb=1;beep(2200,.15)}if(n-G.t0>par+1500){m.last=null;mcFail('no shot fired',n)}}
   if(G.mode==='rogers'&&G.phase==='run')rogersUpdate(n);
@@ -426,7 +427,7 @@ function drawSteel(n){
   txt(fmt(tm),W/2,u*3.6,u*2.8,'center',G.phase==='done'?'#bfe3c4':'#fff');
   G.splits.forEach((s,i)=>txt(`${i+1}  ${fmt(s)}${i?'  +'+fmt(s-G.splits[i-1]):''}`,u*1.2,u*(4+i*1.25),u,'left'));
   hudStrings(u);
-  if(G.edit)banner('EDIT LAYOUT','drag plates · wheel = size · N new · T shape · S stop plate · Del remove · E done','#ffe08a');
+  if(G.edit)banner('EDIT LAYOUT','drag plates · wheel = size · N new · T shape · S stop plate · Del remove · E done','#c9d6ff');
   else if(G.phase==='idle')banner('SHOOT ANYWHERE OR PRESS SPACE','to start the timer');
   else if(G.phase==='standby')banner(n-G.armAt<S.ready*1000?'MAKE READY':'STANDBY','');
   else if(G.phase==='done')banner(`${fmt(G.result.total)} s`,G.result.pen?`raw ${fmt(G.result.raw)} + ${G.result.pen/1000} s penalty for plates left · shoot or SPACE for next string`:'shoot anywhere or SPACE for next string','#bfe3c4');
@@ -459,12 +460,12 @@ function drawReact(n){
   txt('SHOOT / NO-SHOOT',u*1.2,u*2.2,u*.9,'left','#cfd5d8');
   if(r){if(r.cur){const t=r.cur,a=Math.min(1,(n-t.t0)/90);drawPlate(t,n,{kind:t.kind,fall:t.kind==='shoot'||!t.hit?t.hit:false,scale:a})}
     txt(`${Math.min(r.n,RN)}/${RN}`,W/2,u*3.2,u*1.8,'center');
-    txt(`hits ${r.hits}`,u*1.2,u*3.8,u);txt(`too slow ${r.missed}`,u*1.2,u*5.1,u);txt(`no-shoots hit ${r.bad}`,u*1.2,u*6.4,u,'left',r.bad?'#ffb3a6':'#fff');txt(`wild shots ${r.wild}`,u*1.2,u*7.7,u);
+    txt(`hits ${r.hits}`,u*1.2,u*3.8,u);txt(`too slow ${r.missed}`,u*1.2,u*5.1,u);txt(`no-shoots hit ${r.bad}`,u*1.2,u*6.4,u,'left',r.bad?'#c9b6ff':'#fff');txt(`wild shots ${r.wild}`,u*1.2,u*7.7,u);
     if(r.times.length)txt(`avg ${fmt(r.times.reduce((a,b)=>a+b,0)/r.times.length)} s`,u*1.2,u*9,u,'left','#bfe3c4')}
   if(G.phase==='idle')banner('SHOOT ANYWHERE OR PRESS SPACE',`blue plate = shoot · black X = don't · par ${S.par} s`);
   else if(G.phase==='standby')banner(n-G.armAt<S.ready*1000?'MAKE READY':'STANDBY','');
   else if(G.phase==='done'){const av=r.times.length?fmt(r.times.reduce((a,b)=>a+b,0)/r.times.length):'–',best=r.times.length?fmt(Math.min(...r.times)):'–';
-    banner(`${r.hits} hits · avg ${av} s · best ${best} s`,`${r.missed} too slow · ${r.bad} no-shoots hit · ${r.wild} wild shots · shoot or SPACE to go again`,r.bad?'#ffb3a6':'#bfe3c4')}
+    banner(`${r.hits} hits · avg ${av} s · best ${best} s`,`${r.missed} too slow · ${r.bad} no-shoots hit · ${r.wild} wild shots · shoot or SPACE to go again`,r.bad?'#c9b6ff':'#bfe3c4')}
 }
 
 /* ---------- homography ---------- */
@@ -483,7 +484,7 @@ function buildMaskSafe(){if(S.H){const q=invQuad(S.H);if(!q||!quadOK(q)||q.some(
 function quadOK(q){ // convex, sensible size, corners in TL,TR,BR,BL order
   let area=0,sign=0;for(let i=0;i<4;i++){const a=q[i],b=q[(i+1)%4],c=q[(i+2)%4];const cr=(b[0]-a[0])*(c[1]-b[1])-(b[1]-a[1])*(c[0]-b[0]);if(cr===0)return false;if(sign&&Math.sign(cr)!==sign)return false;sign=Math.sign(cr);area+=a[0]*b[1]-b[0]*a[1]}
   return sign>0&&Math.abs(area)/2>.01}
-function setH(h){S.H=h;save();buildMask();D.init=false;calPill()}
+function setH(h){S.H=h;if(S.clicks){S.clicks=false;$('sClicks').checked=false}save();buildMask();D.init=false;calPill()}
 function buildMask(){if(!S.H){D.mask=null;return}const m=new Uint8Array(PW*PH),h=S.H;for(let y=0;y<PH;y++)for(let x=0;x<PW;x++){const fx=(x+.5)/PW,fy=(y+.5)/PH,w=h[6]*fx+h[7]*fy+h[8],u=(h[0]*fx+h[1]*fy+h[2])/w,v=(h[3]*fx+h[4]*fy+h[5])/w;if(u>-.02&&u<1.02&&v>-.02&&v<1.02)m[y*PW+x]=1}D.mask=m}
 /* find the app's own picture in the camera view from a black frame and a white frame */
 function findQuad(a,b){const n=PW*PH,d=new Float32Array(n),samp=[];for(let i=0;i<n;i++){d[i]=b[i]-a[i];if(i%97===0)samp.push(d[i])}
@@ -504,8 +505,8 @@ function grabLuma(){const d=pctx.getImageData(0,0,PW,PH).data,o=new Float32Array
 async function autoCal(){if(!D.running){toast('Start the camera first');return}const prev=G.mode==='flash'?'steel':G.mode;showMenu(false);$('bMenu').style.display='none';
   G.mode='flash';G.flash=0;await sleep(1100);const a=grabLuma();G.flash=1;await sleep(1100);const b=grabLuma();G.mode=prev;
   const r=findQuad(a,b);log('autocal',{ok:!!r.q,err:r.err,q:r.q&&r.q.map(c=>c.map(r3)),frac:r.frac&&r3(r.frac)});
-  if(r.q){setH(solveH(r.q,[[0,0],[1,0],[1,1],[0,1]]));toast(`Calibrated: the screen fills ${Math.round(r.frac*100)}% of the camera view.`+(r.frac<.2?' Move the camera closer for better accuracy.':''),5000)}
-  else toast('Auto-calibrate failed: '+r.err,6000);showMenu(true)}
+  if(r.q){setH(solveH(r.q,[[0,0],[1,0],[1,1],[0,1]]));toast(`Calibrated: the screen fills ${Math.round(r.frac*100)}% of the camera view. Clicks and taps no longer count as shots.`+(r.frac<.2?' Move the camera closer for better accuracy.':''),5000)}
+  else toast('Auto-calibrate failed: '+r.err,6000);showMenu(true);return !!r.q}
 /* ---------- camera + laser detection ---------- */
 const PW=960,PH=540,NP=PW*PH,vid=$('v');
 const pc=document.createElement('canvas');pc.width=PW;pc.height=PH;const pctx=pc.getContext('2d',{willReadFrequently:true});
@@ -516,12 +517,12 @@ function detect(img,t){ // returns {x,y} in 0..1 camera coords on a new shot, el
   for(let p=0,i=0;p<NP;p++,i+=4){const r=d[i],gg=d[i+1],b=d[i+2];const s=mode==='red'?r-(gg+b)*.5:mode==='green'?gg-(r+b)*.5:(r+gg+b)/3;sc[p]=s;
     // a laser dot often blows out to pure white in the camera; count newly-saturated pixels too
     const w=0;ws[p]=0; // white-saturation scoring removed: bright white screen content flickers in the camera and fired false shots
-    if(D.init&&(!mk||mk[p])){const df=s-bg[p]+w-wb[p];if(df>max){max=df;mi=p}}}
+    if(D.init&&(!mk||mk[p])){const bq=bg[p],df=s-(bq>0?bq:0);if(df>max){max=df;mi=p}}}
   if(!D.init){bg.set(sc);wb.set(ws);D.init=true;return null}
   if(mi<0){D.on=false;D.off++;return null}
   let found=max>thr,cx=0,cy=0;D.peak=max;D.cnt=0;if(max>(D.pk||0))D.pk=max;
   if(found){const mx=mi%PW,my=(mi/PW)|0,lim=thr*.6,R=14;let sw=0,cnt=0,halo=0;
-    for(let y=Math.max(0,my-R);y<=Math.min(PH-1,my+R);y++)for(let x=Math.max(0,mx-R);x<=Math.min(PW-1,mx+R);x++){const q=y*PW+x,dc=sc[q]-bg[q],df=dc+ws[q]-wb[q];if(dc>thr*.3)halo++;if(df>lim){sw+=df;cx+=df*x;cy+=df*y;cnt++}}
+    for(let y=Math.max(0,my-R);y<=Math.min(PH-1,my+R);y++)for(let x=Math.max(0,mx-R);x<=Math.min(PW-1,mx+R);x++){const q=y*PW+x,dc=sc[q]-(bg[q]>0?bg[q]:0),df=dc;if(dc>thr*.3)halo++;if(df>lim){sw+=df;cx+=df*x;cy+=df*y;cnt++}}
     D.cnt=cnt;D.halo=halo;
     // a white-only blob with no coloured fringe is the picture changing, not a laser
     if(col&&halo<2){found=false;D.rej=(D.rej||0)+1}else{cx/=sw;cy/=sw}}
@@ -538,7 +539,7 @@ function onRawShot(ev,t){
 function frame(){
   if(!D.running)return;
   if(vid.readyState>=2){pctx.drawImage(vid,0,0,PW,PH);const t=now();const ev=detect(pctx.getImageData(0,0,PW,PH),t);D.fc=(D.fc||0)+1;
-    if(ev){log('raw',{x:r3(ev.x),y:r3(ev.y),peak:Math.round(D.peak),px:D.cnt,halo:D.halo,thr:S.thr,mode:G.mode,phase:G.phase});try{SNAP.push({t:Math.round(t),x:r3(ev.x),y:r3(ev.y),img:pc.toDataURL('image/jpeg',.6)});if(SNAP.length>40)SNAP.shift()}catch(e){}onRawShot(ev,t)}
+    if(ev){log('raw',{x:r3(ev.x),y:r3(ev.y),peak:Math.round(D.peak),px:D.cnt,halo:D.halo,thr:S.thr,mode:G.mode,phase:G.phase});try{SNAP.push({t:Math.round(t),x:r3(ev.x),y:r3(ev.y),img:pc.toDataURL('image/jpeg',.6)});if(SNAP.length>40)SNAP.shift()}catch(e){}if(G.mode!=='flash')onRawShot(ev,t)}
     if(t-(D.st||0)>=1000){D.fps=D.fc;D.sig=Math.round(D.noise||0);D.pks=Math.round(D.pk||0);if(!menuOpen()||D.pks>S.thr*.5)log('stat',{fps:D.fc,noise:D.sig,peak:D.pks,rej:D.rej||0,thr:S.thr});D.fc=0;D.noise=0;D.pk=0;D.rej=0;D.st=t}if(menuOpen())drawPreview()}
   if(vid.requestVideoFrameCallback)vid.requestVideoFrameCallback(frame);else requestAnimationFrame(frame)}
 async function startCam(){
@@ -602,7 +603,7 @@ let drag=null,mouse=[0,0];
 const mpos=e=>{const r=cv.getBoundingClientRect();return [(e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height]};
 const tAt=(nx,ny)=>{const ts=G.stage.targets;for(let i=ts.length-1;i>=0;i--)if(inTarget(ts[i],nx*W,ny*H))return ts[i];return null};
 function saveLayout(){S.layouts[G.stage.id]=G.stage.targets.map(t=>({x:t.x,y:t.y,r:t.r,shape:t.shape,stop:t.stop||undefined}));save()}
-cv.addEventListener('mousedown',e=>{ac();const [x,y]=mpos(e);if(G.edit){const t=tAt(x,y);if(t)drag={t,ox:x-t.x,oy:y-t.y};return}shot(x,y,now())});
+cv.addEventListener('mousedown',e=>{ac();const [x,y]=mpos(e);if(G.edit){const t=tAt(x,y);if(t)drag={t,ox:x-t.x,oy:y-t.y};return}if(S.clicks)shot(x,y,now())});
 addEventListener('mousemove',e=>{mouse=mpos(e);if(drag){drag.t.x=Math.min(.97,Math.max(.03,mouse[0]-drag.ox));drag.t.y=Math.min(.9,Math.max(.1,mouse[1]-drag.oy))}});
 addEventListener('mouseup',()=>{if(drag){drag=null;saveLayout()}});
 cv.addEventListener('wheel',e=>{if(!G.edit)return;e.preventDefault();const t=tAt(mouse[0],mouse[1]);if(t){t.r=Math.min(.2,Math.max(.012,t.r*(e.deltaY<0?1.06:.94)));saveLayout()}},{passive:false});
@@ -630,7 +631,7 @@ function toggleFull(){const d=document,e=d.documentElement;try{if(d.fullscreenEl
 $('bBull').onclick=startBull;$('bRogers').onclick=startRogers;$('bMC').onclick=()=>{startMC();showMenu(false)};$('bMCL').onclick=()=>{startMC(1);showMenu(false)};$('bReact').onclick=startReact;$('bFull').onclick=toggleFull;
 $('bCam').onclick=()=>{ac();startCam()};$('bCalShoot').onclick=startCalib;$('bCalAuto').onclick=autoCal;$('bMenu').onclick=()=>{if(G.mode==='calib'){G.mode=cal.prev;cal=null}showMenu(true)};$('bCalClick').onclick=startCorners;$('bAcc').onclick=startAcc;$('bDiag').onclick=exportDiag;
 const bind=(id,key,num)=>{const el=$(id);if(el.type==='checkbox')el.checked=S[key];else el.value=S[key];el.oninput=()=>{S[key]=el.type==='checkbox'?el.checked:num?+el.value:el.value;save()}};
-bind('sReady','ready',1);bind('sPar','par');bind('sDim','dim',1);bind('sSound','sound');bind('sDark','dark');bind('sScr','scrIn',1);bind('sDist','distFt',1);bind('sMcP','mcPistol');bind('sLaser','laser');
+bind('sReady','ready',1);bind('sPar','par');bind('sDim','dim',1);bind('sSound','sound');bind('sDark','dark');bind('sClicks','clicks');bind('sScr','scrIn',1);bind('sDist','distFt',1);bind('sMcP','mcPistol');bind('sLaser','laser');
 $('sLaser').addEventListener('input',()=>{D.init=false});
 // sensitivity slider is inverted: right = more sensitive = lower threshold
 $('sThr').value=215-S.thr;$('sThr').oninput=e=>{S.thr=215-e.target.value;save()};
@@ -639,7 +640,7 @@ $('sExp').oninput=e=>{if(D.track)D.track.applyConstraints({advanced:[{exposureMo
 $('sPhoto').onchange=e=>{const f=e.target.files[0];if(!f)return;const im=new Image();im.onload=()=>{photo=im;toast('Photo set as range background. Press E in a steel stage to drag plates onto it.',4500)};im.src=URL.createObjectURL(f)};
 $('bPhotoClear').onclick=()=>{photo=null;$('sPhoto').value='';toast('Using built-in range')};
 $('bResetLayouts').onclick=()=>{S.layouts={};save();if(G.stage)G.stage=getStage(G.stage.id);toast('Stage layouts reset')};
-addEventListener('resize',resize);
+let rzT=0,lastWH='';addEventListener('resize',()=>{resize();const k=W+'x'+H;if(k===lastWH)return;lastWH=k;clearTimeout(rzT);if(D.running&&S.H&&G.mode!=='flash')rzT=setTimeout(()=>{log('relayout',{W,H});toast('Screen layout changed: recalibrating');const m=menuOpen();autoCal().then(()=>showMenu(m))},900)});
 resize();buildMaskSafe();calPill();G.mode='steel';G.stage=getStage('five');resetString();requestAnimationFrame(draw);
 log('start',{});window.__t={findQuad,quadOK,buildMask,setH,LOG,SNAP,detect,solveH,applyH,S,G,D,PW,PH,shot};
 </script>
