@@ -52,6 +52,7 @@
   <div class="grid">
     <button class="mode" id="bBull"><b>Bullseye / group check</b><span>10-shot strings on a 25-yd style bull. Score, group size and point-of-impact offset, to see what your trigger press is doing.</span></button>
     <button class="mode" id="bRogers"><b>Reactive Range (Rogers-style test)</b><span>Seven 8-inch plates from 7 to 20 yards that pop up for 0.5–1 s and vanish. Nine stages, 125 plates, freestyle and one-handed, with reload pauses. Rated basic / intermediate / advanced.</span></button>
+    <button class="mode" id="bCQB"><b>CQB Pistol Standards</b><span>Ten coached stages on a silhouette at 7 yards: ready-ups, head shots, pairs, failure drills, draws, turns, transitions, shoot/no-shoot and reloads. Only the chest circle and head box score. An original course in the style of military CQB marksmanship training, not the SFARTAETC course of fire.</span></button>
     <button class="mode" id="bMC"><b>Man Card (Short Card)</b><span>One shot per stage on a C-zone steel at 25 yards, against a par time: 1.0 s from compressed ready, 1.5 s from the holster. One miss or one late shot fails the card.</span></button>
     <button class="mode" id="bMCL"><b>Man Card (Long Card)</b><span>Fourteen stages on the same 25-yard C-zone steel: turning draws, 1-reload-1 in 3 s, rifle stages, transition, and the 8 s check drill. Two attempts per stage.</span></button>
     <button class="mode" id="bReact"><b>Shoot / no-shoot pop-ups</b><span>Plates pop up at random for a par time. Blue = shoot, black X = don't. Reaction times and errors are logged.</span></button>
@@ -129,7 +130,7 @@
 <script>
 'use strict';
 /* ---------- settings ---------- */
-const VER='2026-12-10k';
+const VER='2026-12-13a';
 const LS='dryfire-range-v1';
 const S=Object.assign({laser:'red',thr:60,dim:85,ready:3,par:'1.5',sound:true,H:null,camId:'',layouts:{},mcPistol:true,scrIn:0,distFt:0,dark:true,clicks:true},
   (()=>{try{return JSON.parse(localStorage.getItem(LS))||{}}catch(e){return {}}})());
@@ -270,7 +271,7 @@ function shot(nx,ny,ts){ // normalized screen coords
   const px=nx*W,py=ny*H,n=now();G.lastShot={x:nx,y:ny,t:n};
   log('shot',{x:r3(nx),y:r3(ny),mode:G.mode,phase:G.phase,st:G.stage&&G.mode==='steel'?G.stage.id:undefined});
   if(G.mode==='acc'){accShot(nx,ny);return}
-  if(G.mode==='steel')steelShot(px,py,ts,n);else if(G.mode==='bull')bullShot(px,py,n);else if(G.mode==='react')reactShot(px,py,ts,n);else if(G.mode==='rogers')rogersShot(px,py,n);else if(G.mode==='mancard')mcShot(px,py,ts,n);
+  if(G.mode==='steel')steelShot(px,py,ts,n);else if(G.mode==='bull')bullShot(px,py,n);else if(G.mode==='react')reactShot(px,py,ts,n);else if(G.mode==='rogers')rogersShot(px,py,n);else if(G.mode==='mancard')mcShot(px,py,ts,n);else if(G.mode==='cqb')cqShot(px,py,ts,n);
 }
 function steelShot(px,py,ts,n){
   if(G.phase==='idle'){arm();return}
@@ -296,6 +297,90 @@ function bullShot(px,py,n){const b=G.bull;if(b.done){if(n-b.doneAt>2500){G.bull=
 function bullStats(sh){let es=0;for(let i=0;i<sh.length;i++)for(let j=i+1;j<sh.length;j++)es=Math.max(es,Math.hypot(sh[i].dx-sh[j].dx,sh[i].dy-sh[j].dy));
   const mx=sh.reduce((a,s)=>a+s.dx,0)/(sh.length||1),my=sh.reduce((a,s)=>a+s.dy,0)/(sh.length||1);
   return {es,mx,my,score:sh.reduce((a,s)=>a+(s.sc==='X'?10:s.sc),0),x:sh.filter(s=>s.sc==='X').length}}
+
+/* ---------- CQB pistol standards (original course; accuracy-first, small scoring zones) ---------- */
+const CQS=[
+ {name:'Slow fire',req:{c:5},par:20,reps:1,start:'aimed in, finger off the trigger',
+  why:'Sets the accuracy standard before any speed is added.',
+  cues:['Hard front-sight focus, or dot on the centre of the circle','Press straight back without moving the sights','Call each shot before you look at the mark'],std:'5 rounds in the chest circle in 20 s'},
+ {name:'Ready-up, chest',req:{c:1},par:1.5,reps:5,start:'low ready',
+  why:'The basic presentation: eyes on the spot, gun comes to the eyes.',
+  cues:['Look at a point inside the circle, not at the whole target','Prep the trigger as the sights arrive','Break the shot when the sights settle, not when they arrive'],std:'1 round in the chest circle in 1.5 s'},
+ {name:'Ready-up, head',req:{h:1},par:2,reps:5,start:'low ready',
+  why:'Same presentation on a target a third of the size. The extra half second is for the sights.',
+  cues:['Slow the last few inches of the presentation','Accept a longer press, do not accept a moving sight','A miss here is a failed string'],std:'1 round in the head box in 2.0 s'},
+ {name:'Controlled pair',req:{c:2},par:2,reps:4,start:'low ready',
+  why:'Two aimed shots. Each one gets its own sight picture.',
+  cues:['Grip hard enough that the sights return on their own','See the sights for the second shot before pressing','Reset the trigger during recoil'],std:'2 rounds in the chest circle in 2.0 s'},
+ {name:'Failure drill',req:{c:2,h:1},par:3,reps:4,start:'low ready',
+  why:'Change of pace: fast pair to the chest, then a deliberate shot to the head box.',
+  cues:['Eyes move to the head box first, the gun follows','Change gears: the head shot is a separate, slower shot','Do not speed up to make the par'],std:'2 chest and 1 head in 3.0 s'},
+ {name:'Draw',req:{c:1},par:2,reps:5,start:'holstered, hands at sides',
+  why:'A full firing grip in the holster decides the shot.',
+  cues:['Get the whole grip before the gun moves','Support hand meets the gun high on the chest','Trigger prep starts once the muzzle is on target'],std:'1 round in the chest circle in 2.0 s'},
+ {name:'Turns',req:{c:2},par:3,reps:3,start:'holstered',face:['facing LEFT','facing RIGHT','facing UP RANGE'],
+  why:'Head, feet, then gun. Find the target before the gun leaves the holster.',
+  cues:['Snap the head round and find the circle','Step into a stable stance, then draw','Muzzle stays down range of your own feet through the turn'],std:'2 rounds in the chest circle in 3.0 s'},
+ {name:'Target transition',n:2,req:{c:2},par:3.5,reps:3,start:'low ready',
+  why:'Two targets, a pair on each. The eyes lead the gun across.',
+  cues:['Finish the second shot before the eyes leave','Look to the next circle, let the gun arrive','Same sight picture on the second target as the first'],std:'2 chest on each target in 3.5 s'},
+ {name:'Shoot / no-shoot',n:3,disc:1,req:{h:1},par:2.5,reps:6,start:'low ready',
+  why:'Identify before you shoot. One target is marked at the beep; the others must not be hit.',
+  cues:['Read all three targets, then go to the gun','Only the blue-outlined target is a shoot target','A hit on a no-shoot fails the course standard'],std:'1 round in the head box of the marked target in 2.5 s'},
+ {name:'Reload',req:{c:2},par:5,reps:3,start:'low ready',reload:1,
+  why:'One shot, reload, one shot. The reload is done by feel with the eyes on the target.',
+  cues:['Bring the gun into your workspace, eyes stay up','Index finger along the fresh magazine','Rebuild the full grip before pressing the second shot'],std:'1 chest, reload, 1 chest in 5.0 s'},
+];
+function cqU(){return inchAt(7)*H}
+function cqXs(n){return n===3?[.2,.5,.8]:n===2?[.32,.68]:[.5]}
+function startCQB(){ac();G.mode='cqb';G.phase='idle';G.doneAt=0;G.marks=[];G.cq={si:0,rep:0,res:CQS.map(()=>({hit:0,poss:0,pass:0,t:[]})),ns:0,tg:[],fin:false,last:null};cqSet();showMenu(false)}
+function cqSet(){const c=G.cq,st=CQS[c.si];c.tg=cqXs(st.n||1).map(x=>({x,y:.46,hits:[],c:0,h:0,shoot:!st.disc}));if(st.disc)c.tg[(Math.random()*c.tg.length)|0].shoot=true}
+function cqZone(t,px,py){const u=cqU(),dx=(px-t.x*W)/u,dy=(py-t.y*H)/u;
+  if(Math.abs(dx)<=2&&Math.abs(dy+9)<=2)return 'h';if(Math.hypot(dx,dy)<=3)return 'c';
+  if((Math.abs(dx)<=9&&dy>=-5&&dy<=19)||(Math.abs(dx)<=3&&dy>=-13&&dy<-5))return 'b';return null}
+function cqNeed(st,t){return Math.max(0,(st.req.c||0)-t.c)+Math.max(0,(st.req.h||0)-t.h)}
+function cqEnd(n,ts){const c=G.cq,st=CQS[c.si],r=c.res[c.si],sh=c.tg.filter(t=>t.shoot),poss=sh.length*((st.req.c||0)+(st.req.h||0)),got=sh.reduce((a,t)=>a+Math.min(t.c,st.req.c||0)+Math.min(t.h,st.req.h||0),0);
+  r.poss+=poss;r.hit+=got;const ok=got===poss&&!c.bad;if(ok){r.pass++;r.t.push(ts-G.t0)}
+  c.last={ok,got,poss,t:ok?ts-G.t0:null,bad:c.bad};log('cqb',{st:c.si,rep:c.rep,got,poss,ok,bad:!!c.bad,t:ok?Math.round(ts-G.t0):null});
+  beep(ok?1320:300,.18,.2);G.phase='done';G.doneAt=n;c.rep++;if(c.rep>=st.reps){if(c.si>=CQS.length-1)c.fin=true;else c.next=true}}
+function cqShot(px,py,ts,n){const c=G.cq;
+  if(G.phase==='idle'){c.brief=false;c.bad=0;c.pb=0;arm();return}
+  if(G.phase==='done'){if(c.fin&&n-G.doneAt>2500)startCQB();return}
+  if(G.phase!=='run')return;const st=CQS[c.si];
+  for(const t of c.tg){const z=cqZone(t,px,py);if(!z)continue;const u=cqU();t.hits.push([(px-t.x*W)/u,(py-t.y*H)/u]);
+    if(!t.shoot){c.bad=1;c.ns++;log('miss',{noshoot:1});beep(180,.35,.3);return}
+    if(z==='c'&&t.c<(st.req.c||0)){t.c++;ding(1)}else if(z==='h'&&t.h<(st.req.h||0)){t.h++;ding(.8)}else{log('miss',{zone:z});thud()}
+    if(c.tg.filter(q=>q.shoot).every(q=>cqNeed(st,q)===0))cqEnd(n,ts);return}
+  puff(px,py)}
+function cqUpdate(n){const c=G.cq,st=CQS[c.si];
+  if(G.phase==='run'&&n-G.t0>=st.par*1000){beep(2200,.15);cqEnd(n,n)}
+  else if(G.phase==='done'&&!c.fin&&n-G.doneAt>2400){G.marks=[];if(c.next){c.next=false;c.rep=0;c.si++;c.brief=true}cqSet();c.bad=0;c.last=null;if(c.brief)G.phase='idle';else arm()}}
+function drawSil(t,st,show){const u=cqU(),x=t.x*W,y=t.y*H;g.save();g.translate(x,y);
+  g.fillStyle='#4a4034';g.fillRect(-u*.9,u*19,u*1.8,H*.64-y-u*19>0?H*.64-y-u*19:0);
+  g.beginPath();g.moveTo(-9*u,19*u);g.lineTo(-9*u,-2*u);g.quadraticCurveTo(-9*u,-5*u,-5*u,-5*u);g.lineTo(-3*u,-5*u);g.lineTo(-3*u,-11*u);g.quadraticCurveTo(-3*u,-13*u,0,-13*u);g.quadraticCurveTo(3*u,-13*u,3*u,-11*u);g.lineTo(3*u,-5*u);g.lineTo(5*u,-5*u);g.quadraticCurveTo(9*u,-5*u,9*u,-2*u);g.lineTo(9*u,19*u);g.closePath();
+  g.fillStyle=S.dark?'#000':'#b9a57e';g.fill();const mark=show&&st.disc&&t.shoot;g.strokeStyle=mark?'#5fa8e6':(S.dark?'#8d9399':'#3a3329');g.lineWidth=Math.max(2,u*(mark?.45:.14));g.stroke();
+  const zc=S.dark?'#6f7c88':'#4d453a';g.strokeStyle=zc;g.lineWidth=Math.max(1.5,u*.1);
+  if(!st.disc||!show||t.shoot){g.beginPath();g.arc(0,0,3*u,0,7);g.stroke();g.strokeRect(-2*u,-11*u,4*u,4*u)}
+  else{g.strokeStyle=S.dark?'#9aa3ab':'#2c2620';g.lineWidth=Math.max(2,u*.3);g.beginPath();g.moveTo(-6*u,2*u);g.lineTo(6*u,14*u);g.moveTo(6*u,2*u);g.lineTo(-6*u,14*u);g.stroke()}
+  t.hits.forEach((h,i)=>{g.strokeStyle=i===t.hits.length-1?'#5fa8e6':'#5d6a76';g.lineWidth=Math.max(1.5,u*.1);g.beginPath();g.arc(h[0]*u,h[1]*u,u*.45,0,7);g.stroke()});g.restore()}
+function drawCQB(n){const c=G.cq,st=CQS[c.si],u=H*.026;
+  if(c.fin&&G.phase==='done'){const tot=c.res.reduce((a,r)=>a+r.hit,0),poss=c.res.reduce((a,r)=>a+r.poss,0),pc=Math.round(tot/poss*100),ok=pc>=90&&!c.ns;
+    g.fillStyle='rgba(0,0,0,.78)';g.fillRect(W*.2,H*.06,W*.6,H*.66);txt('CQB PISTOL STANDARDS',W/2,H*.12,u*1.2,'center','#cfd5d8');
+    c.res.forEach((r,i)=>{const y=H*(.18+i*.042);txt(`${i+1}. ${CQS[i].name}`,W*.24,y,u*.85,'left',r.hit===r.poss?'#bfe3c4':'#fff');txt(`${r.hit}/${r.poss}`,W*.6,y,u*.85,'right');txt(r.t.length?`avg ${fmt(r.t.reduce((a,b)=>a+b,0)/r.t.length)}`:'',W*.76,y,u*.8,'right','#cfd5d8')});
+    txt(`${tot}/${poss}  ${pc}%`+(c.ns?`  ·  ${c.ns} no-shoot hit${c.ns>1?'s':''}`:''),W/2,H*.655,u*1.5,'center',ok?'#bfe3c4':'#c9b6ff');
+    banner(ok?'STANDARD MET':'STANDARD NOT MET','standard: 90% of rounds in the scoring zones inside par, no hits on a no-shoot · shoot or SPACE to run it again',ok?'#bfe3c4':'#c9b6ff');return}
+  c.tg.forEach(t=>drawSil(t,st,G.phase==='run'||G.phase==='done'));
+  txt(`STAGE ${c.si+1}/${CQS.length} · ${st.name.toUpperCase()}`,u*1.2,u*2.2,u*.9,'left','#cfd5d8');
+  txt(`rep ${Math.min(c.rep+(G.phase==='done'?0:1),st.reps)}/${st.reps} · par ${st.par.toFixed(1)} s · 7 yd`,u*1.2,u*3.5,u*.8,'left','#cfd5d8');
+  const done=c.res.reduce((a,r)=>a+r.hit,0),poss=c.res.reduce((a,r)=>a+r.poss,0);txt(`${done}/${poss}`,W-u*1.2,u*2.2,u,'right');
+  if(G.phase==='run')txt(fmt(n-G.t0),W/2,u*3.6,u*2.4,'center');
+  if(G.phase==='idle'){g.fillStyle='rgba(0,0,0,.8)';g.fillRect(W*.06,H*.1,W*.36,H*.56);let y=H*.16;const x=W*.08;
+    txt(`${c.si+1}. ${st.name}`,x,y,u*1.25,'left','#fff');y+=u*1.7;
+    const wrap=(s,col,sz)=>{g.font=`500 ${sz}px sans-serif`;let line='';s.split(' ').forEach(w=>{if(g.measureText(line+w).width>W*.32){txt(line,x,y,sz,'left',col,500,false);y+=sz*1.3;line=''}line+=w+' '});txt(line,x,y,sz,'left',col,500,false);y+=sz*1.55};
+    wrap(st.why,'#d5d9dc',u*.8);st.cues.forEach(q=>wrap('• '+q,'#bfd4ea',u*.78));wrap('Start: '+st.start+(st.face?' ('+st.face.join(', ').toLowerCase()+')':''),'#d5d9dc',u*.78);wrap('Standard: '+st.std+', '+st.reps+(st.reps>1?' reps':' rep'),'#bfe3c4',u*.78);
+    banner('SHOOT ANYWHERE OR PRESS SPACE','to start the stage · reps then run back to back')}
+  else if(G.phase==='standby')banner(n-G.armAt<S.ready*1000?'MAKE READY':'STANDBY',st.start+(st.face?' · '+st.face[c.rep%3]:''));
+  else if(G.phase==='done'&&c.last){const l=c.last;banner(l.bad?'NO-SHOOT HIT':l.ok?fmt(l.t)+' s':`${l.got}/${l.poss} IN THE ZONE`,l.ok?'clean':'outside the zone or over par',l.ok?'#bfe3c4':'#c9b6ff')}}
 /* reaction */
 const RN=15;
 function startReact(){ac();G.mode='react';G.phase='idle';G.re=null;showMenu(false)}
@@ -394,6 +479,7 @@ function drawMC(n){const m=G.mc,u=H*.026,k=MCI(),x=W/2,y=H*.45,by=H*.64;
 function update(n){
   if(G.mode==='mancard'&&G.phase==='run'){const m=G.mc,par=m.st[m.si].par;if(!m.pb&&n-G.t0>=par){m.pb=1;beep(2200,.15)}if(n-G.t0>par+1500){m.last=null;mcFail('no shot fired',n)}}
   if(G.mode==='rogers'&&G.phase==='run')rogersUpdate(n);
+  if(G.mode==='cqb')cqUpdate(n);
   if(G.phase==='standby'&&n>=G.beepAt){beep();G.phase='run';G.t0=n;if(G.mode==='react')G.re.nextAt=n+700+Math.random()*1000}
   if(G.mode==='react'&&G.phase==='run'){const r=G.re,par=parseFloat(S.par)*1000;
     if(r.cur){const t=r.cur;if(!t.hit&&n-t.t0>par){if(t.kind==='shoot')r.missed++;else r.good++;t.goneAt=n}
@@ -411,7 +497,7 @@ function draw(){
   else if(G.mode==='corners'){g.fillStyle='#bbb';g.fillRect(0,0,W,H);g.strokeStyle='#fff';g.lineWidth=H*.03;g.strokeRect(0,0,W,H)}
   else{
     drawBackdrop();
-    if(G.mode==='steel')drawSteel(n);else if(G.mode==='bull')drawBull(n);else if(G.mode==='react')drawReact(n);else if(G.mode==='rogers')drawRogers(n);else if(G.mode==='mancard')drawMC(n);
+    if(G.mode==='steel')drawSteel(n);else if(G.mode==='bull')drawBull(n);else if(G.mode==='react')drawReact(n);else if(G.mode==='rogers')drawRogers(n);else if(G.mode==='mancard')drawMC(n);else if(G.mode==='cqb')drawCQB(n);
     G.marks.forEach(m=>{g.fillStyle='rgba(30,22,14,.7)';g.beginPath();g.arc(m[0]*W,m[1]*H,H*.004,0,7);g.fill()});
     G.fx=G.fx.filter(f=>n-f.t<500);G.fx.forEach(f=>{const k=(n-f.t)/500;g.fillStyle=`rgba(190,170,135,${.55*(1-k)})`;g.beginPath();g.arc(f.x,f.y-k*H*.02,H*(.008+k*.03),0,7);g.fill()});
     if(S.dim<100){g.fillStyle=`rgba(0,0,0,${1-S.dim/100})`;g.fillRect(0,0,W,H)}
@@ -652,13 +738,13 @@ addEventListener('keydown',e=>{
     if('nts'.includes(k)||k==='delete'||k==='backspace')saveLayout()}
   if(k==='e'&&G.mode==='steel'&&(G.phase==='idle'||G.phase==='done')){G.edit=!G.edit;if(G.edit)resetString();return}
   if(G.edit)return;
-  if(k===' '){e.preventDefault();if(G.mode==='steel'&&(G.phase==='idle'||G.phase==='done'))arm();else if(G.mode==='react'&&(G.phase==='idle'||G.phase==='done'))reactBegin();else if(G.mode==='rogers'&&(G.phase==='idle'||G.phase==='done'))rogersBegin();else if(G.mode==='mancard'&&(G.phase==='idle'||G.phase==='done')){G.doneAt=-1e9;mcShot(0,0,0,now())}else if(G.mode==='bull')G.bull={shots:[],done:false}}
-  if(k==='r'){if(G.mode==='steel'){G.strings=[];resetString()}else if(G.mode==='bull')startBull();else if(G.mode==='react')startReact();else if(G.mode==='rogers')startRogers();else if(G.mode==='mancard')startMC(G.mc.long)}
+  if(k===' '){e.preventDefault();if(G.mode==='steel'&&(G.phase==='idle'||G.phase==='done'))arm();else if(G.mode==='react'&&(G.phase==='idle'||G.phase==='done'))reactBegin();else if(G.mode==='rogers'&&(G.phase==='idle'||G.phase==='done'))rogersBegin();else if(G.mode==='mancard'&&(G.phase==='idle'||G.phase==='done')){G.doneAt=-1e9;mcShot(0,0,0,now())}else if(G.mode==='cqb'&&(G.phase==='idle'||(G.phase==='done'&&G.cq.fin))){G.doneAt=-1e9;cqShot(0,0,0,now())}else if(G.mode==='bull')G.bull={shots:[],done:false}}
+  if(k==='r'){if(G.mode==='steel'){G.strings=[];resetString()}else if(G.mode==='bull')startBull();else if(G.mode==='react')startReact();else if(G.mode==='rogers')startRogers();else if(G.mode==='mancard')startMC(G.mc.long);else if(G.mode==='cqb')startCQB()}
 });
 function toggleFull(){const d=document,e=d.documentElement;try{if(d.fullscreenElement||d.webkitFullscreenElement)(d.exitFullscreen||d.webkitExitFullscreen).call(d);else{const r=(e.requestFullscreen||e.webkitRequestFullscreen).call(e);if(r&&r.catch)r.catch(()=>{})}}catch(x){toast('Fullscreen is not available here. On iPad: Share → Add to Home Screen.')}}
 
 /* ---------- menu wiring ---------- */
-$('bBull').onclick=startBull;$('bRogers').onclick=startRogers;$('bMC').onclick=()=>{startMC();showMenu(false)};$('bMCL').onclick=()=>{startMC(1);showMenu(false)};$('bReact').onclick=startReact;$('bFull').onclick=toggleFull;
+$('bBull').onclick=startBull;$('bCQB').onclick=startCQB;$('bRogers').onclick=startRogers;$('bMC').onclick=()=>{startMC();showMenu(false)};$('bMCL').onclick=()=>{startMC(1);showMenu(false)};$('bReact').onclick=startReact;$('bFull').onclick=toggleFull;
 $('bCam').onclick=()=>{ac();startCam()};$('bCalShoot').onclick=startCalib;$('bCalAuto').onclick=()=>autoCal();$('bZero').onclick=zeroCal;$('bMenu').onclick=()=>{if(G.mode==='calib'){G.mode=cal.prev;cal=null}showMenu(true)};$('bCalClick').onclick=startCorners;$('bAcc').onclick=startAcc;$('bDiag').onclick=exportDiag;
 const bind=(id,key,num)=>{const el=$(id);if(el.type==='checkbox')el.checked=S[key];else el.value=S[key];el.oninput=()=>{S[key]=el.type==='checkbox'?el.checked:num?+el.value:el.value;save()}};
 bind('sReady','ready',1);bind('sPar','par');bind('sDim','dim',1);bind('sSound','sound');bind('sDark','dark');bind('sClicks','clicks');bind('sStopLast','stopLast');bind('sScr','scrIn',1);bind('sDist','distFt',1);bind('sMcP','mcPistol');bind('sLaser','laser');
